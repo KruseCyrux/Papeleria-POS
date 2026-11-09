@@ -24,6 +24,10 @@ interface EstadoBaseDatos {
   tablas: number
 }
 
+interface EstadoConfiguracionInicial {
+  requiereConfiguracion: boolean
+}
+
 // ==========================================
 // API PERSONALIZADA DEL PUNTO DE VENTA
 // ==========================================
@@ -37,6 +41,11 @@ const posAPI = {
   // Consultar el estado de SQLite
   estadoBaseDatos: (): Promise<EstadoBaseDatos> => {
     return ipcRenderer.invoke('db:status')
+  },
+
+  // Verificar si requiere configuración inicial
+  requiereConfiguracionInicial: (): Promise<EstadoConfiguracionInicial> => {
+    return ipcRenderer.invoke('auth:setup-status')
   }
 }
 
@@ -46,19 +55,15 @@ const posAPI = {
 
 if (process.contextIsolated) {
   try {
-    // API original de electron-toolkit
     contextBridge.exposeInMainWorld('electron', electronAPI)
 
-    // API original de la plantilla
     contextBridge.exposeInMainWorld('api', api)
 
-    // API personalizada del Punto de Venta
     contextBridge.exposeInMainWorld('posAPI', posAPI)
   } catch (error) {
     console.error('Error al exponer las APIs de Electron:', error)
   }
 } else {
-  // Compatibilidad con la plantilla
   // @ts-ignore (definido en los archivos .d.ts)
   window.electron = electronAPI
 

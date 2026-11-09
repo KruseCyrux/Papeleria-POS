@@ -14,6 +14,9 @@ export interface EstadoBaseDatos {
 export interface PosAPI {
   obtenerInformacion(): Promise<InformacionAplicacion>
   estadoBaseDatos(): Promise<EstadoBaseDatos>
+  requiereConfiguracionInicial(): Promise<{
+    requiereConfiguracion: boolean
+}>
 }
 
 declare global {

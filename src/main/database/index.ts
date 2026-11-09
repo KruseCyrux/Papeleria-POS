@@ -136,3 +136,11 @@ export function closeDatabase(): void {
     console.log('Conexión SQLite cerrada correctamente')
   }
 }
+
+export function getDatabase(): DatabaseSync {
+  if (!database) {
+    throw new Error('La base de datos no está inicializada')
+  }
+
+  return database
+}

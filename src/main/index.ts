@@ -10,6 +10,7 @@ import {
   getDatabaseStatus,
   closeDatabase
 } from '../main/database'
+import { obtenerEstadoConfiguracion } from './modules/auth/auth.service'
 
 // ==========================================
 // REGISTRO DE CANALES IPC
@@ -23,6 +24,11 @@ function registerIpcHandlers(): void {
       version: app.getVersion(),
       plataforma: process.platform
     }
+  })
+
+  // Consultar si se necesita crear el primer administrador
+  ipcMain.handle('auth:setup-status', () => {
+    return obtenerEstadoConfiguracion()
   })
 
   // Consultar estado de SQLite
