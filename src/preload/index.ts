@@ -46,7 +46,21 @@ const posAPI = {
   // Verificar si requiere configuración inicial
   requiereConfiguracionInicial: (): Promise<EstadoConfiguracionInicial> => {
     return ipcRenderer.invoke('auth:setup-status')
-  }
+  },
+
+  requiereConfiguracionInicial: (): Promise<{
+    requiereConfiguracion: boolean
+  }> => ipcRenderer.invoke('auth:setup-status'),
+
+  crearPrimerAdministrador: (datos: {
+    nombre: string
+    correo: string
+    username: string
+    password: string
+  }): Promise<{
+    id: number
+    username: string
+  }> => ipcRenderer.invoke('auth:create-first-admin', datos)
 }
 
 // ==========================================

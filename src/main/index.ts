@@ -4,13 +4,24 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 
-// Base de datos SQLite
+// ==========================================
+// BASE DE DATOS SQLITE
+// ==========================================
+
 import {
   initializeDatabase,
   getDatabaseStatus,
   closeDatabase
-} from '../main/database'
-import { obtenerEstadoConfiguracion } from './modules/auth/auth.service'
+} from './database'
+
+// ==========================================
+// SERVICIOS DE AUTENTICACIÓN
+// ==========================================
+
+import {
+  obtenerEstadoConfiguracion,
+  crearPrimerAdministrador
+} from './modules/auth/auth.service'
 
 // ==========================================
 // REGISTRO DE CANALES IPC
@@ -26,14 +37,19 @@ function registerIpcHandlers(): void {
     }
   })
 
-  // Consultar si se necesita crear el primer administrador
+  // Consultar estado de SQLite
+  ipcMain.handle('db:status', () => {
+    return getDatabaseStatus()
+  })
+
+  // Verificar si se requiere configuración inicial
   ipcMain.handle('auth:setup-status', () => {
     return obtenerEstadoConfiguracion()
   })
 
-  // Consultar estado de SQLite
-  ipcMain.handle('db:status', () => {
-    return getDatabaseStatus()
+  // Crear el primer administrador
+  ipcMain.handle('auth:create-first-admin', async (_event, datos) => {
+    return crearPrimerAdministrador(datos)
   })
 }
 
@@ -43,12 +59,13 @@ function registerIpcHandlers(): void {
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
-    minWidth: 800,
-    minHeight: 600,
+    width: 1280,
+    height: 800,
+    minWidth: 1050,
+    minHeight: 650,
     show: false,
     autoHideMenuBar: true,
+    backgroundColor: '#f4f6fb',
 
     ...(process.platform === 'linux' ? { icon } : {}),
 
@@ -60,20 +77,30 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => {
+  // Mostrar ventana cuando esté lista
+  mainWindow.once('ready-to-show', () => {
     mainWindow.show()
 
-    // Abrir DevTools automáticamente en desarrollo
-    //if (is.dev) {
-      //mainWindow.webContents.openDevTools({
-        //mode: 'detach'
-      })
-    //}
-  //})
+    // Descomenta para abrir DevTools en desarrollo
+    // if (is.dev) {
+    //   mainWindow.webContents.openDevTools({
+    //     mode: 'detach'
+    //   })
+    // }
+  })
 
-  // Control de apertura de enlaces externos
+  // Control de enlaces externos
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    try {
+      const url = new URL(details.url)
+
+      if (url.protocol === 'https:') {
+        void shell.openExternal(details.url)
+      }
+    } catch {
+      console.warn('URL externa inválida')
+    }
+
     return { action: 'deny' }
   })
 
@@ -95,7 +122,7 @@ app.whenReady().then(() => {
     // 1. Inicializar SQLite
     initializeDatabase()
 
-    // 2. Registrar canales IPC
+    // 2. Registrar canales IPC una sola vez
     registerIpcHandlers()
 
     // 3. Configurar identificador de aplicación
@@ -123,9 +150,11 @@ app.whenReady().then(() => {
 
     console.log('Punto de Venta iniciado correctamente')
   } catch (error) {
-    console.error('Error al inicializar el Punto de Venta:', error)
+    console.error(
+      'Error al inicializar el Punto de Venta:',
+      error
+    )
 
-    // No abrir la aplicación si falla SQLite
     app.quit()
   }
 })
@@ -134,7 +163,7 @@ app.whenReady().then(() => {
 // CIERRE DE LA APLICACIÓN
 // ==========================================
 
-// Cerrar la conexión SQLite antes de salir
+// Cerrar SQLite antes de salir
 app.on('before-quit', () => {
   closeDatabase()
 })

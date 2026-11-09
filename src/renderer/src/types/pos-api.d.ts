@@ -17,6 +17,20 @@ export interface PosAPI {
   requiereConfiguracionInicial(): Promise<{
     requiereConfiguracion: boolean
 }>
+
+  requiereConfiguracionInicial(): Promise<{
+    requiereConfiguracion: boolean
+  }>
+
+  crearPrimerAdministrador(datos: {
+    nombre: string
+    correo: string
+    username: string
+    password: string
+  }): Promise<{
+    id: number
+    username: string
+  }>
 }
 
 declare global {
