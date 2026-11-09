@@ -1,0 +1,38 @@
+node_modules
+dist
+out
+.DS_Store
+.eslintcache
+*.log*
+
+# Dependencias
+node_modules/
+
+# Compilaciones
+dist/
+out/
+release/
+
+# Variables de entorno privadas
+.env
+.env.local
+.env.*.local
+
+# SQLite y sus archivos auxiliares
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Respaldos
+backups/
+
+# Archivos temporales
+*.log
+*.tmp
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
