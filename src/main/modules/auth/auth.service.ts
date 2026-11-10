@@ -1,7 +1,7 @@
-
 import { randomBytes, scrypt as scryptCallback } from 'node:crypto'
 import { promisify } from 'node:util'
 import { getDatabase } from '../../database'
+import { timingSafeEqual } from 'node:crypto'
 
 const scrypt = promisify(scryptCallback)
 
@@ -66,10 +66,10 @@ function validarAdministrador(input: CrearAdministradorInput) {
   }
 
   if (
-    password.length < 12 ||
+    password.length < 6 ||
     Buffer.byteLength(password, 'utf8') > 1024
   ) {
-    throw new Error('La contraseña debe tener al menos 12 caracteres')
+    throw new Error('La contraseña debe tener al menos 6 caracteres')
   }
 
   return {
@@ -171,5 +171,131 @@ export async function crearPrimerAdministrador(
   } catch (error) {
     db.exec('ROLLBACK')
     throw error
+  }
+}
+
+
+export interface UsuarioSesion {
+  id: number
+  nombre: string
+  username: string
+  roles: Array<'ADMINISTRADOR' | 'CAJERO'>
+}
+
+interface IniciarSesionInput {
+  username: string
+  password: string
+}
+
+async function verificarPassword(
+  password: string,
+  passwordHash: string
+): Promise<boolean> {
+  const partes = passwordHash.split('$')
+
+  if (partes.length !== 6 || partes[0] !== 'scrypt') {
+    return false
+  }
+
+  const [, nTexto, rTexto, pTexto, saltHex, hashHex] = partes
+
+  const N = Number(nTexto)
+  const r = Number(rTexto)
+  const p = Number(pTexto)
+
+  // Parámetros admitidos por nuestra versión inicial.
+  if (N !== 16384 || r !== 8 || p !== 1) {
+    return false
+  }
+
+  if (
+    !/^[a-f0-9]{32}$/i.test(saltHex) ||
+    !/^[a-f0-9]{128}$/i.test(hashHex)
+  ) {
+    return false
+  }
+
+  const salt = Buffer.from(saltHex, 'hex')
+  const hashOriginal = Buffer.from(hashHex, 'hex')
+
+  const hashCalculado = (await scrypt(
+    password,
+    salt,
+    hashOriginal.length,
+    { N, r, p, maxmem: 64 * 1024 * 1024 }
+  )) as Buffer
+
+  return timingSafeEqual(hashOriginal, hashCalculado)
+}
+
+export async function iniciarSesion(
+  input: IniciarSesionInput
+): Promise<UsuarioSesion> {
+  if (
+    !input ||
+    typeof input.username !== 'string' ||
+    typeof input.password !== 'string'
+  ) {
+    throw new Error('Credenciales inválidas')
+  }
+
+  const username = input.username.trim()
+
+  if (
+    !username ||
+    !input.password ||
+    Buffer.byteLength(input.password, 'utf8') > 1024
+  ) {
+    throw new Error('Credenciales inválidas')
+  }
+
+  const db = getDatabase()
+
+  const usuario = db.prepare(`
+    SELECT id, nombre, username, password_hash, activo
+    FROM usuarios
+    WHERE username = ?
+    LIMIT 1
+  `).get(username) as {
+    id: number
+    nombre: string
+    username: string
+    password_hash: string
+    activo: number
+  } | undefined
+
+  // Evitar diferencias grandes de tiempo entre usuarios
+  // existentes e inexistentes.
+  const dummyHash =
+    'scrypt$16384$8$1$' +
+    '00000000000000000000000000000000$' +
+    '0'.repeat(128)
+
+  const passwordCorrecta = await verificarPassword(
+    input.password,
+    usuario?.password_hash ?? dummyHash
+  )
+
+  if (!usuario || usuario.activo !== 1 || !passwordCorrecta) {
+    throw new Error('Usuario o contraseña incorrectos')
+  }
+
+  const roles = db.prepare(`
+    SELECT rol
+    FROM usuario_roles
+    WHERE usuario_id = ?
+  `).all(usuario.id) as Array<{
+    rol: 'ADMINISTRADOR' | 'CAJERO'
+  }>
+
+  if (roles.length === 0) {
+    throw new Error('Esta cuenta no tiene roles asignados')
+  }
+
+  return {
+    id: usuario.id,
+    nombre: usuario.nombre,
+    username: usuario.username,
+    roles: roles.map((item) => item.rol)
   }
 }

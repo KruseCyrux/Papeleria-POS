@@ -1,4 +1,3 @@
-
 export interface InformacionAplicacion {
   nombre: string
   version: string
@@ -32,6 +31,26 @@ export interface PosAPI {
     username: string
   }>
 }
+
+
+  iniciarSesion(datos: {
+    username: string
+    password: string
+  }): Promise<{
+    id: number
+    nombre: string
+    username: string
+    roles: Array<'ADMINISTRADOR' | 'CAJERO'>
+  }>
+
+  obtenerSesion(): Promise<{
+    id: number
+    nombre: string
+    username: string
+    roles: Array<'ADMINISTRADOR' | 'CAJERO'>
+  } | null>
+
+  cerrarSesion(): Promise<{ ok: boolean }>
 
 declare global {
   interface Window {

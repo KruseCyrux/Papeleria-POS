@@ -1,14 +1,18 @@
-
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import {
+  iniciarSesion,
+  type UsuarioSesion
+} from './modules/auth/auth.service'
 
 // ==========================================
 // BASE DE DATOS SQLITE
 // ==========================================
 
 import {
+  getDatabase,
   initializeDatabase,
   getDatabaseStatus,
   closeDatabase
@@ -26,6 +30,37 @@ import {
 // ==========================================
 // REGISTRO DE CANALES IPC
 // ==========================================
+
+const sesiones = new Map<number, UsuarioSesion>()
+
+const intentos = new Map<number, {
+  fallos: number
+  bloqueadoHasta: number
+}>()
+
+function obtenerSesion(
+  webContentsId: number
+): UsuarioSesion | null {
+  const sesion = sesiones.get(webContentsId)
+
+  if (!sesion) return null
+
+  // Comprobar que el usuario continúe activo.
+  const db = getDatabase()
+
+  const usuario = db.prepare(`
+    SELECT activo
+    FROM usuarios
+    WHERE id = ?
+  `).get(sesion.id) as { activo: number } | undefined
+
+  if (!usuario || usuario.activo !== 1) {
+    sesiones.delete(webContentsId)
+    return null
+  }
+
+  return sesion
+}
 
 function registerIpcHandlers(): void {
   // Información general de la aplicación
@@ -52,6 +87,47 @@ function registerIpcHandlers(): void {
     return crearPrimerAdministrador(datos)
   })
 }
+
+  ipcMain.handle('auth:login', async (event, datos) => {
+    const id = event.sender.id
+    const ahora = Date.now()
+    const intento = intentos.get(id)
+
+  if (intento && intento.bloqueadoHasta > ahora) {
+    throw new Error(
+      'Demasiados intentos. Intenta nuevamente en unos minutos.'
+    )
+  }
+
+  // Registrar sesión únicamente después de validar credenciales.
+  try {
+    const usuario = await iniciarSesion(datos)
+
+    sesiones.set(id, usuario)
+    intentos.delete(id)
+
+    return usuario
+  } catch (error) {
+    const fallos = (intento?.fallos ?? 0) + 1
+
+    intentos.set(id, {
+      fallos: fallos >= 5 ? 0 : fallos,
+      bloqueadoHasta:
+        fallos >= 5 ? Date.now() + 5 * 60 * 1000 : 0
+    })
+
+    throw error
+  }
+})
+
+ipcMain.handle('auth:session', (event) => {
+  return obtenerSesion(event.sender.id)
+})
+
+ipcMain.handle('auth:logout', (event) => {
+  sesiones.delete(event.sender.id)
+  return { ok: true }
+})
 
 // ==========================================
 // CREACIÓN DE LA VENTANA PRINCIPAL
@@ -102,6 +178,11 @@ function createWindow(): void {
     }
 
     return { action: 'deny' }
+  })
+
+  mainWindow.webContents.on('destroyed', () => {
+    sesiones.delete(mainWindow.webContents.id)
+    intentos.delete(mainWindow.webContents.id)
   })
 
   // Desarrollo: Vite

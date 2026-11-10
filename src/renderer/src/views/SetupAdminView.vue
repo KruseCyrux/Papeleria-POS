@@ -1,6 +1,17 @@
-
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+
+// ==========================================
+// EVENTOS
+// ==========================================
+
+const emit = defineEmits<{
+  'configuracion-completada': []
+}>()
+
+// ==========================================
+// DATOS DEL FORMULARIO
+// ==========================================
 
 const nombre = ref('')
 const correo = ref('')
@@ -8,11 +19,19 @@ const username = ref('')
 const password = ref('')
 const confirmarPassword = ref('')
 
+// ==========================================
+// ESTADOS
+// ==========================================
+
 const cargando = ref(false)
 const verificando = ref(true)
 const completado = ref(false)
 const error = ref('')
 const mensaje = ref('')
+
+// ==========================================
+// VERIFICAR CONFIGURACIÓN INICIAL
+// ==========================================
 
 onMounted(async () => {
   try {
@@ -21,45 +40,72 @@ onMounted(async () => {
 
     if (!estado.requiereConfiguracion) {
       completado.value = true
-      mensaje.value = 'La configuración inicial ya fue realizada.'
+      mensaje.value =
+        'La configuración inicial ya fue realizada.'
     }
-  } catch {
-    error.value = 'No se pudo consultar la configuración inicial.'
+  } catch (err) {
+    console.error('Error al verificar configuración:', err)
+
+    error.value =
+      'No se pudo consultar la configuración inicial.'
   } finally {
     verificando.value = false
   }
 })
 
-async function registrarAdministrador() {
-  if (cargando.value || completado.value) return
+// ==========================================
+// REGISTRAR PRIMER ADMINISTRADOR
+// ==========================================
+
+async function registrarAdministrador(): Promise<void> {
+  if (cargando.value || completado.value || verificando.value) {
+    return
+  }
 
   error.value = ''
 
+  // Validar coincidencia de contraseñas
   if (password.value !== confirmarPassword.value) {
     error.value = 'Las contraseñas no coinciden.'
+    return
+  }
+
+  // Validar longitud mínima
+  if (password.value.length < 6) {
+    error.value =
+      'La contraseña debe tener al menos 6 caracteres.'
     return
   }
 
   cargando.value = true
 
   try {
-    const resultado = await window.posAPI.crearPrimerAdministrador({
-      nombre: nombre.value,
-      correo: correo.value,
-      username: username.value,
-      password: password.value
-    })
+    const resultado =
+      await window.posAPI.crearPrimerAdministrador({
+        nombre: nombre.value,
+        correo: correo.value,
+        username: username.value,
+        password: password.value
+      })
+
+    // Limpiar campos sensibles
+    password.value = ''
+    confirmarPassword.value = ''
 
     completado.value = true
+
     mensaje.value =
       `Administrador "${resultado.username}" creado correctamente.`
 
-    password.value = ''
-    confirmarPassword.value = ''
+    // Notificar a App.vue para mostrar el login
+    emit('configuracion-completada')
   } catch (err) {
-    error.value = err instanceof Error
-      ? err.message
-      : 'No se pudo registrar el administrador.'
+    console.error('Error al registrar administrador:', err)
+
+    error.value =
+      err instanceof Error
+        ? err.message
+        : 'No se pudo registrar el administrador.'
   } finally {
     cargando.value = false
   }
@@ -68,7 +114,9 @@ async function registrarAdministrador() {
 
 <template>
   <main class="setup-page">
-    <!-- Panel de presentación -->
+    <!-- =====================================
+         PANEL IZQUIERDO
+    ====================================== -->
     <aside class="welcome-panel">
       <div class="brand">
         <div class="brand-icon">P</div>
@@ -116,7 +164,9 @@ async function registrarAdministrador() {
       </div>
     </aside>
 
-    <!-- Panel del formulario -->
+    <!-- =====================================
+         PANEL DERECHO
+    ====================================== -->
     <section class="form-panel">
       <div class="form-wrapper">
         <header class="form-header">
@@ -133,20 +183,37 @@ async function registrarAdministrador() {
           </p>
         </header>
 
-        <div v-if="verificando" class="status-message">
+        <!-- Verificando -->
+        <div
+          v-if="verificando"
+          class="status-message"
+          role="status"
+        >
           Verificando configuración inicial...
         </div>
 
+        <!-- Configuración completada -->
         <div
           v-else-if="completado"
           class="status-message success"
+          role="status"
         >
           <h3>Configuración completada</h3>
           <p>{{ mensaje }}</p>
         </div>
 
+        <!-- Error al comprobar configuración -->
+        <div
+          v-else-if="error.includes('consultar la configuración')"
+          class="status-message error"
+          role="alert"
+        >
+          {{ error }}
+        </div>
+
+        <!-- Formulario -->
         <form
-          v-else-if="!error.includes('consultar la configuración')"
+          v-else
           class="admin-form"
           @submit.prevent="registrarAdministrador"
         >
@@ -157,12 +224,14 @@ async function registrarAdministrador() {
           <div class="form-grid">
             <div class="field">
               <label for="nombre">Nombre completo</label>
+
               <input
                 id="nombre"
                 v-model.trim="nombre"
                 type="text"
                 autocomplete="name"
                 placeholder="Nombre del administrador"
+                minlength="3"
                 maxlength="120"
                 required
               />
@@ -170,12 +239,14 @@ async function registrarAdministrador() {
 
             <div class="field">
               <label for="correo">Correo electrónico</label>
+
               <input
                 id="correo"
                 v-model.trim="correo"
                 type="email"
                 autocomplete="email"
                 placeholder="correo@ejemplo.com"
+                maxlength="254"
                 required
               />
             </div>
@@ -187,6 +258,7 @@ async function registrarAdministrador() {
 
           <div class="field">
             <label for="username">Nombre de usuario</label>
+
             <input
               id="username"
               v-model.trim="username"
@@ -195,8 +267,11 @@ async function registrarAdministrador() {
               placeholder="Ej. administrador"
               minlength="4"
               maxlength="30"
+              pattern="[a-zA-Z0-9._-]+"
+              title="Solo letras, números, puntos, guiones y guiones bajos"
               required
             />
+
             <small>
               Entre 4 y 30 caracteres.
             </small>
@@ -205,32 +280,39 @@ async function registrarAdministrador() {
           <div class="form-grid">
             <div class="field">
               <label for="password">Contraseña</label>
+
               <input
                 id="password"
                 v-model="password"
                 type="password"
                 autocomplete="new-password"
-                placeholder="Mínimo 12 caracteres"
-                minlength="12"
+                placeholder="Mínimo 6 caracteres"
+                minlength="6"
                 required
               />
             </div>
 
             <div class="field">
               <label for="confirmar">Confirmar contraseña</label>
+
               <input
                 id="confirmar"
                 v-model="confirmarPassword"
                 type="password"
                 autocomplete="new-password"
                 placeholder="Repetir contraseña"
-                minlength="12"
+                minlength="6"
                 required
               />
             </div>
           </div>
 
-          <div v-if="error" class="status-message error">
+          <!-- Errores -->
+          <div
+            v-if="error"
+            class="status-message error"
+            role="alert"
+          >
             {{ error }}
           </div>
 
@@ -240,7 +322,10 @@ async function registrarAdministrador() {
               y serán necesarias para acceder al sistema.
             </p>
 
-            <button type="submit" :disabled="cargando">
+            <button
+              type="submit"
+              :disabled="cargando"
+            >
               {{
                 cargando
                   ? 'Creando administrador...'
@@ -249,10 +334,6 @@ async function registrarAdministrador() {
             </button>
           </div>
         </form>
-
-        <div v-else class="status-message error">
-          {{ error }}
-        </div>
       </div>
 
       <footer class="form-footer">
@@ -272,7 +353,7 @@ async function registrarAdministrador() {
   --muted: #718095;
 
   display: grid;
-  grid-template-columns: minmax(340px, 42%) 1fr;
+  grid-template-columns: minmax(340px, 42%) minmax(0, 1fr);
   width: 100%;
   min-height: 100vh;
   background: var(--background);
@@ -284,7 +365,10 @@ async function registrarAdministrador() {
   }
 }
 
-// Panel izquierdo
+// ==========================================
+// PANEL IZQUIERDO
+// ==========================================
+
 .welcome-panel {
   position: relative;
   display: flex;
@@ -328,10 +412,11 @@ async function registrarAdministrador() {
 }
 
 .brand {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 14px;
-  z-index: 1;
 }
 
 .brand-icon {
@@ -415,15 +500,19 @@ async function registrarAdministrador() {
 }
 
 .welcome-footer {
+  position: relative;
+  z-index: 1;
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  z-index: 1;
   color: #8fa8c9;
   font-size: 11px;
 }
 
-// Panel derecho
+// ==========================================
+// PANEL DERECHO
+// ==========================================
+
 .form-panel {
   display: flex;
   flex-direction: column;
@@ -476,6 +565,10 @@ async function registrarAdministrador() {
     line-height: 1.7;
   }
 }
+
+// ==========================================
+// FORMULARIO
+// ==========================================
 
 .admin-form {
   display: grid;
@@ -539,6 +632,10 @@ async function registrarAdministrador() {
   }
 }
 
+// ==========================================
+// BOTÓN Y ACCIONES
+// ==========================================
+
 .form-actions {
   display: flex;
   align-items: center;
@@ -580,6 +677,10 @@ async function registrarAdministrador() {
   }
 }
 
+// ==========================================
+// MENSAJES
+// ==========================================
+
 .status-message {
   padding: 18px 20px;
   border-radius: 11px;
@@ -600,6 +701,10 @@ async function registrarAdministrador() {
   h3 {
     margin: 0 0 8px;
   }
+
+  p {
+    margin: 0;
+  }
 }
 
 .form-footer {
@@ -608,6 +713,10 @@ async function registrarAdministrador() {
   font-size: 11px;
   text-align: right;
 }
+
+// ==========================================
+// ADAPTACIÓN A VENTANAS PEQUEÑAS
+// ==========================================
 
 @media (max-width: 1100px) {
   .welcome-panel {

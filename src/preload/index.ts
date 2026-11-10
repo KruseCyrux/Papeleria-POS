@@ -28,39 +28,73 @@ interface EstadoConfiguracionInicial {
   requiereConfiguracion: boolean
 }
 
+interface DatosPrimerAdministrador {
+  nombre: string
+  correo: string
+  username: string
+  password: string
+}
+
+interface PrimerAdministradorCreado {
+  id: number
+  username: string
+}
+
+interface CredencialesLogin {
+  username: string
+  password: string
+}
+
 // ==========================================
 // API PERSONALIZADA DEL PUNTO DE VENTA
 // ==========================================
 
 const posAPI = {
-  // Obtener información de Electron
+  // ========================================
+  // INFORMACIÓN DE LA APLICACIÓN
+  // ========================================
+
   obtenerInformacion: (): Promise<InformacionAplicacion> => {
     return ipcRenderer.invoke('app:get-info')
   },
 
-  // Consultar el estado de SQLite
+  // ========================================
+  // BASE DE DATOS SQLITE
+  // ========================================
+
   estadoBaseDatos: (): Promise<EstadoBaseDatos> => {
     return ipcRenderer.invoke('db:status')
   },
 
-  // Verificar si requiere configuración inicial
-  requiereConfiguracionInicial: (): Promise<EstadoConfiguracionInicial> => {
-    return ipcRenderer.invoke('auth:setup-status')
+  // ========================================
+  // CONFIGURACIÓN INICIAL
+  // ========================================
+
+  requiereConfiguracionInicial:
+    (): Promise<EstadoConfiguracionInicial> => {
+      return ipcRenderer.invoke('auth:setup-status')
+    },
+
+  crearPrimerAdministrador:
+    (datos: DatosPrimerAdministrador): Promise<PrimerAdministradorCreado> => {
+      return ipcRenderer.invoke('auth:create-first-admin', datos)
+    },
+
+  // ========================================
+  // AUTENTICACIÓN
+  // ========================================
+
+  iniciarSesion: (datos: CredencialesLogin): Promise<unknown> => {
+    return ipcRenderer.invoke('auth:login', datos)
   },
 
-  requiereConfiguracionInicial: (): Promise<{
-    requiereConfiguracion: boolean
-  }> => ipcRenderer.invoke('auth:setup-status'),
+  obtenerSesion: (): Promise<unknown> => {
+    return ipcRenderer.invoke('auth:session')
+  },
 
-  crearPrimerAdministrador: (datos: {
-    nombre: string
-    correo: string
-    username: string
-    password: string
-  }): Promise<{
-    id: number
-    username: string
-  }> => ipcRenderer.invoke('auth:create-first-admin', datos)
+  cerrarSesion: (): Promise<unknown> => {
+    return ipcRenderer.invoke('auth:logout')
+  }
 }
 
 // ==========================================
@@ -69,13 +103,19 @@ const posAPI = {
 
 if (process.contextIsolated) {
   try {
+    // API original de electron-toolkit
     contextBridge.exposeInMainWorld('electron', electronAPI)
 
+    // API original de la plantilla
     contextBridge.exposeInMainWorld('api', api)
 
+    // API personalizada del Punto de Venta
     contextBridge.exposeInMainWorld('posAPI', posAPI)
   } catch (error) {
-    console.error('Error al exponer las APIs de Electron:', error)
+    console.error(
+      'Error al exponer las APIs de Electron:',
+      error
+    )
   }
 } else {
   // @ts-ignore (definido en los archivos .d.ts)
