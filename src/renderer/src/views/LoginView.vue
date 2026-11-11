@@ -135,135 +135,64 @@ async function acceder(): Promise<void> {
 </template>
 
 <style scoped lang="scss">
+
 .login-page {
   display: grid;
-  grid-template-columns: minmax(360px, 44%) 1fr;
-  min-height: 100vh;
-  width: 100%;
-  background: #f7f9fc;
-  font-family: Inter, system-ui, sans-serif;
-  color: #1e2c40;
+  grid-template-columns: minmax(380px, 42%) minmax(0, 1fr);
 
-  * {
+  width: 100%;
+  height: 100vh;
+  min-height: 0;
+
+  margin: 0;
+  padding: 0;
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  background: #f7f9fc;
+  color: #1e2c40;
+  font-family: Inter, system-ui, sans-serif;
+
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
   }
 }
+
 
 .brand-panel {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+
+  min-height: 100%;
+
   padding: 46px 52px;
+  position: relative;
+  overflow: hidden;
+
   color: #fff;
+
   background: linear-gradient(
     145deg,
     #183a69,
     #102745 65%,
     #0d1e36
   );
-  position: relative;
-  overflow: hidden;
-
-  &::after {
-    content: '';
-    position: absolute;
-    width: 390px;
-    height: 390px;
-    border-radius: 50%;
-    right: -220px;
-    top: 25%;
-    background: rgba(93, 156, 255, 0.15);
-    filter: blur(45px);
-    pointer-events: none;
-  }
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  z-index: 1;
-
-  .brand-mark {
-    display: grid;
-    place-items: center;
-    width: 47px;
-    height: 47px;
-    border-radius: 13px;
-    background: rgba(255, 255, 255, 0.13);
-    font-size: 26px;
-    font-weight: 800;
-  }
-
-  > div:last-child {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  strong {
-    font-size: 17px;
-  }
-
-  span {
-    font-size: 11px;
-    color: #b9cde8;
-  }
-}
-
-.eyebrow {
-  color: #7da8df;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1.8px;
-}
-
-.welcome {
-  position: relative;
-  z-index: 1;
-
-  h1 {
-    margin: 20px 0;
-    font-size: clamp(36px, 3.5vw, 54px);
-    line-height: 1.15;
-    letter-spacing: -1.5px;
-    color: #fff;
-
-    span {
-      display: block;
-      color: #96c2fc;
-    }
-  }
-
-  > p {
-    max-width: 390px;
-    color: #b7c8df;
-    line-height: 1.8;
-    font-size: 14px;
-  }
-}
-
-.features {
-  margin-top: 36px;
-  color: #dce9f8;
-  font-size: 13px;
-
-  p {
-    margin: 16px 0;
-  }
-}
-
-.brand-footer {
-  color: #8fa8c9;
-  font-size: 11px;
 }
 
 .form-panel {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 48px clamp(30px, 6vw, 90px);
+
+  width: 100%;
   min-width: 0;
+  min-height: 100%;
+
+  padding: 48px clamp(30px, 6vw, 90px);
 }
 
 .form-wrapper {

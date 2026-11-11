@@ -153,17 +153,20 @@ function createWindow(): void {
     }
   })
 
-  // Mostrar ventana cuando esté lista
-  mainWindow.once('ready-to-show', () => {
+ 
+  mainWindow.on('ready-to-show', () => {
+  // Maximizar al iniciar
+    mainWindow.maximize()
     mainWindow.show()
 
-    // Descomenta para abrir DevTools en desarrollo
-    // if (is.dev) {
-    //   mainWindow.webContents.openDevTools({
-    //     mode: 'detach'
-    //   })
-    // }
+    // Herramientas de desarrollo
+    //if (is.dev) {
+      //mainWindow.webContents.openDevTools({
+        //mode: 'detach'
+      //})
+    //}
   })
+
 
   // Control de enlaces externos
   mainWindow.webContents.setWindowOpenHandler((details) => {

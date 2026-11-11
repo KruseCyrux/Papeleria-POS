@@ -23,6 +23,7 @@
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
+    "lucide-vue-next": "^1.0.0",
     "pinia": "^4.1.0",
     "vue-router": "^5.4.0"
   },

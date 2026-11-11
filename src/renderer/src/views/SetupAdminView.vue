@@ -344,6 +344,7 @@ async function registrarAdministrador(): Promise<void> {
 </template>
 
 <style scoped lang="scss">
+
 .setup-page {
   --primary: #234c86;
   --primary-dark: #142d50;
@@ -353,14 +354,24 @@ async function registrarAdministrador(): Promise<void> {
   --muted: #718095;
 
   display: grid;
-  grid-template-columns: minmax(340px, 42%) minmax(0, 1fr);
+  grid-template-columns: minmax(380px, 42%) minmax(0, 1fr);
+
   width: 100%;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 0;
+
+  margin: 0;
+  padding: 0;
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
   background: var(--background);
   font-family: Inter, system-ui, sans-serif;
-  box-sizing: border-box;
 
-  * {
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
   }
 }
@@ -374,14 +385,19 @@ async function registrarAdministrador(): Promise<void> {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  overflow: hidden;
+
+  min-height: 100%;
   padding: 42px 48px;
+
+  overflow: hidden;
+
   background: linear-gradient(
     145deg,
     #183a69 0%,
     #102745 65%,
     #0d1e36 100%
   );
+
   color: #fff;
 
   &::before {
@@ -513,11 +529,16 @@ async function registrarAdministrador(): Promise<void> {
 // PANEL DERECHO
 // ==========================================
 
+
 .form-panel {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+
+  width: 100%;
   min-width: 0;
+  min-height: 100%;
+
   padding: 48px clamp(28px, 5vw, 80px) 24px;
 }
 
