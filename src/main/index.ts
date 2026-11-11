@@ -1,165 +1,111 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
-import { join } from 'path'
-import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  ipcMain
+} from 'electron'
+
+import { join } from 'node:path'
+
+import {
+  electronApp,
+  optimizer,
+  is
+} from '@electron-toolkit/utils'
+
 import icon from '../../resources/icon.png?asset'
-import {
-  iniciarSesion,
-  type UsuarioSesion
-} from './modules/auth/auth.service'
-
-// ==========================================
-// BASE DE DATOS SQLITE
-// ==========================================
 
 import {
-  getDatabase,
   initializeDatabase,
   getDatabaseStatus,
   closeDatabase
 } from './database'
-
-// ==========================================
-// SERVICIOS DE AUTENTICACIÓN
-// ==========================================
 
 import {
   obtenerEstadoConfiguracion,
   crearPrimerAdministrador
 } from './modules/auth/auth.service'
 
+import {
+  registrarIpcSesiones,
+  limpiarSesion
+} from './modules/auth/session.service'
+
 // ==========================================
 // REGISTRO DE CANALES IPC
 // ==========================================
 
-const sesiones = new Map<number, UsuarioSesion>()
-
-const intentos = new Map<number, {
-  fallos: number
-  bloqueadoHasta: number
-}>()
-
-function obtenerSesion(
-  webContentsId: number
-): UsuarioSesion | null {
-  const sesion = sesiones.get(webContentsId)
-
-  if (!sesion) return null
-
-  // Comprobar que el usuario continúe activo.
-  const db = getDatabase()
-
-  const usuario = db.prepare(`
-    SELECT activo
-    FROM usuarios
-    WHERE id = ?
-  `).get(sesion.id) as { activo: number } | undefined
-
-  if (!usuario || usuario.activo !== 1) {
-    sesiones.delete(webContentsId)
-    return null
-  }
-
-  return sesion
-}
-
 function registerIpcHandlers(): void {
-  // Información general de la aplicación
+  // Información de la aplicación
   ipcMain.handle('app:get-info', () => {
     return {
-      nombre: 'Punto de Venta - Papelería',
+      name: app.getName(),
       version: app.getVersion(),
-      plataforma: process.platform
+      platform: process.platform
     }
   })
 
-  // Consultar estado de SQLite
+  // Estado de SQLite
   ipcMain.handle('db:status', () => {
     return getDatabaseStatus()
   })
 
-  // Verificar si se requiere configuración inicial
+  // Verificar si se requiere el primer Administrador
   ipcMain.handle('auth:setup-status', () => {
     return obtenerEstadoConfiguracion()
   })
 
-  // Crear el primer administrador
-  ipcMain.handle('auth:create-first-admin', async (_event, datos) => {
-    return crearPrimerAdministrador(datos)
-  })
+  // Crear el primer Administrador
+  ipcMain.handle(
+    'auth:create-first-admin',
+    async (_event, datos) => {
+      return await crearPrimerAdministrador(datos)
+    }
+  )
+
+  // Login, logout, consulta de sesión y cambio de rol.
+  // Todos estos canales viven en session.service.ts.
+  registrarIpcSesiones()
 }
 
-  ipcMain.handle('auth:login', async (event, datos) => {
-    const id = event.sender.id
-    const ahora = Date.now()
-    const intento = intentos.get(id)
-
-  if (intento && intento.bloqueadoHasta > ahora) {
-    throw new Error(
-      'Demasiados intentos. Intenta nuevamente en unos minutos.'
-    )
-  }
-
-  // Registrar sesión únicamente después de validar credenciales.
-  try {
-    const usuario = await iniciarSesion(datos)
-
-    sesiones.set(id, usuario)
-    intentos.delete(id)
-
-    return usuario
-  } catch (error) {
-    const fallos = (intento?.fallos ?? 0) + 1
-
-    intentos.set(id, {
-      fallos: fallos >= 5 ? 0 : fallos,
-      bloqueadoHasta:
-        fallos >= 5 ? Date.now() + 5 * 60 * 1000 : 0
-    })
-
-    throw error
-  }
-})
-
-ipcMain.handle('auth:session', (event) => {
-  return obtenerSesion(event.sender.id)
-})
-
-ipcMain.handle('auth:logout', (event) => {
-  sesiones.delete(event.sender.id)
-  return { ok: true }
-})
-
 // ==========================================
-// CREACIÓN DE LA VENTANA PRINCIPAL
+// CREAR VENTANA PRINCIPAL
 // ==========================================
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
+
     minWidth: 1050,
     minHeight: 650,
+
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#f4f6fb',
+
+    backgroundColor: '#f5f7fb',
 
     ...(process.platform === 'linux' ? { icon } : {}),
 
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false
     }
   })
 
- 
-  mainWindow.on('ready-to-show', () => {
-  // Maximizar al iniciar
+  // ========================================
+  // MOSTRAR VENTANA
+  // ========================================
+
+  mainWindow.once('ready-to-show', () => {
+    // Abrir maximizada para aprovechar
+    // el espacio de la computadora.
     mainWindow.maximize()
     mainWindow.show()
 
-    // Herramientas de desarrollo
     //if (is.dev) {
       //mainWindow.webContents.openDevTools({
         //mode: 'detach'
@@ -167,94 +113,139 @@ function createWindow(): void {
     //}
   })
 
+  // ========================================
+  // ENLACES EXTERNOS
+  // ========================================
 
-  // Control de enlaces externos
   mainWindow.webContents.setWindowOpenHandler((details) => {
     try {
       const url = new URL(details.url)
 
-      if (url.protocol === 'https:') {
+      if (
+        url.protocol === 'https:' ||
+        url.protocol === 'http:'
+      ) {
         void shell.openExternal(details.url)
       }
     } catch {
-      console.warn('URL externa inválida')
+      // URL no válida: no abrir.
     }
 
     return { action: 'deny' }
   })
 
-  mainWindow.webContents.on('destroyed', () => {
-    sesiones.delete(mainWindow.webContents.id)
-    intentos.delete(mainWindow.webContents.id)
+  // ========================================
+  // LIMPIEZA DE SESIÓN
+  // ========================================
+
+  const webContentsId = mainWindow.webContents.id
+
+  mainWindow.webContents.once('destroyed', () => {
+    // Eliminar credenciales de sesión en memoria
+    // cuando se destruye la ventana.
+    limpiarSesion(webContentsId)
   })
 
-  // Desarrollo: Vite
-  // Producción: archivos compilados
+  // ========================================
+  // CARGAR INTERFAZ VUE
+  // ========================================
+
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    mainWindow.loadURL(
+      process.env['ELECTRON_RENDERER_URL']
+    )
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    mainWindow.loadFile(
+      join(__dirname, '../renderer/index.html')
+    )
   }
 }
 
 // ==========================================
-// INICIALIZACIÓN DE ELECTRON
+// CICLO DE VIDA DE ELECTRON
 // ==========================================
 
 app.whenReady().then(() => {
+  // Identificador de aplicación en Windows
+  electronApp.setAppUserModelId(
+    'com.papeleria.pos'
+  )
+
+  // ========================================
+  // INICIALIZAR SQLITE
+  // ========================================
+
   try {
-    // 1. Inicializar SQLite
     initializeDatabase()
 
-    // 2. Registrar canales IPC una sola vez
-    registerIpcHandlers()
-
-    // 3. Configurar identificador de aplicación
-    electronApp.setAppUserModelId('com.papeleria.pos')
-
-    // 4. Configurar accesos directos
-    app.on('browser-window-created', (_, window) => {
-      optimizer.watchWindowShortcuts(window)
-    })
-
-    // 5. IPC de prueba de la plantilla
-    ipcMain.on('ping', () => {
-      console.log('pong')
-    })
-
-    // 6. Crear ventana principal
-    createWindow()
-
-    // 7. Reactivar aplicación en macOS
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow()
-      }
-    })
-
-    console.log('Punto de Venta iniciado correctamente')
+    console.log(
+      '[SQLite] Base de datos inicializada correctamente.'
+    )
   } catch (error) {
     console.error(
-      'Error al inicializar el Punto de Venta:',
+      '[SQLite] Error al inicializar la base de datos:',
       error
     )
 
+    // Evitar abrir la aplicación si la
+    // base de datos no está disponible.
+    app.quit()
+    return
+  }
+
+  // ========================================
+  // REGISTRAR CANALES IPC
+  // ========================================
+
+  registerIpcHandlers()
+
+  // ========================================
+  // CREAR VENTANA
+  // ========================================
+
+  createWindow()
+
+  // Abrir una ventana si se vuelve a activar
+  // la aplicación y no existe ninguna abierta.
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow()
+    }
+  })
+})
+
+// ==========================================
+// ATAJOS DE ELECTRON
+// ==========================================
+
+app.on('browser-window-created', (_, window) => {
+  optimizer.watchWindowShortcuts(window)
+})
+
+// ==========================================
+// CERRAR APLICACIÓN
+// ==========================================
+
+// En Windows y Linux se cierra al cerrar
+// todas las ventanas.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
     app.quit()
   }
 })
 
-// ==========================================
-// CIERRE DE LA APLICACIÓN
-// ==========================================
-
-// Cerrar SQLite antes de salir
+// Cerrar conexión SQLite al salir.
 app.on('before-quit', () => {
-  closeDatabase()
-})
+  try {
+    closeDatabase()
 
-// Cerrar la aplicación cuando no haya ventanas
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit()
+    console.log(
+      '[SQLite] Conexión cerrada correctamente.'
+    )
+  } catch (error) {
+    console.error(
+      '[SQLite] Error al cerrar la conexión:',
+      error
+    )
   }
 })

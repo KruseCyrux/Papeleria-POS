@@ -1,16 +1,9 @@
-
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-
 import SetupAdminView from './views/SetupAdminView.vue'
 import LoginView from './views/LoginView.vue'
 import DashboardView from './views/DashboardView.vue'
-
 import type { UsuarioSesion } from './types/session'
-
-// ==========================================
-// TIPOS
-// ==========================================
 
 type Pantalla =
   | 'cargando'
@@ -19,18 +12,10 @@ type Pantalla =
   | 'dashboard'
   | 'error'
 
-// ==========================================
-// ESTADOS
-// ==========================================
-
 const pantalla = ref<Pantalla>('cargando')
-const error = ref('')
 const usuario = ref<UsuarioSesion | null>(null)
+const error = ref('')
 const cerrandoSesion = ref(false)
-
-// ==========================================
-// VERIFICAR ESTADO DE LA APLICACIÓN
-// ==========================================
 
 async function verificarEstado(): Promise<void> {
   pantalla.value = 'cargando'
@@ -47,25 +32,20 @@ async function verificarEstado(): Promise<void> {
     }
 
     const sesion = await window.posAPI.obtenerSesion()
-
     usuario.value = sesion
-
     pantalla.value = sesion ? 'dashboard' : 'login'
   } catch (err) {
     usuario.value = null
-
-    error.value =
-      err instanceof Error
-        ? err.message
-        : 'No se pudo iniciar el Punto de Venta.'
-
+    error.value = err instanceof Error
+      ? err.message
+      : 'No se pudo iniciar el Punto de Venta.'
     pantalla.value = 'error'
   }
 }
 
-// ==========================================
-// CERRAR SESIÓN
-// ==========================================
+function actualizarSesion(sesion: UsuarioSesion): void {
+  usuario.value = sesion
+}
 
 async function cerrarSesion(): Promise<void> {
   if (cerrandoSesion.value) return
@@ -74,73 +54,54 @@ async function cerrarSesion(): Promise<void> {
 
   try {
     await window.posAPI.cerrarSesion()
-
     usuario.value = null
     pantalla.value = 'login'
   } catch (err) {
-    error.value =
-      err instanceof Error
-        ? err.message
-        : 'No fue posible cerrar sesión.'
-
+    error.value = err instanceof Error
+      ? err.message
+      : 'No fue posible cerrar sesión.'
     pantalla.value = 'error'
   } finally {
     cerrandoSesion.value = false
   }
 }
 
-// ==========================================
-// INICIALIZACIÓN
-// ==========================================
-
 onMounted(verificarEstado)
 </script>
 
 <template>
-  <!-- Inicialización -->
   <div
     v-if="pantalla === 'cargando'"
     class="full-screen-status"
   >
     <div class="status-card">
       <span class="loading-symbol" aria-hidden="true" />
-
       <h1>Preparando Papelería POS</h1>
-
-      <p>
-        Verificando la configuración y la sesión activa.
-      </p>
+      <p>Verificando configuración y sesión activa.</p>
     </div>
   </div>
 
-  <!-- Primera configuración -->
   <SetupAdminView
     v-else-if="pantalla === 'configuracion'"
     @configuracion-completada="verificarEstado"
   />
 
-  <!-- Login -->
   <LoginView
     v-else-if="pantalla === 'login'"
     @login="verificarEstado"
   />
 
-  <!-- Dashboard -->
   <DashboardView
     v-else-if="pantalla === 'dashboard' && usuario"
     :usuario="usuario"
     @cerrar-sesion="cerrarSesion"
+    @sesion-actualizada="actualizarSesion"
   />
 
-  <!-- Error -->
   <div v-else class="full-screen-status">
     <div class="status-card error-card">
       <h1>Ocurrió un problema</h1>
-
-      <p>
-        {{ error || 'No pudimos recuperar la sesión.' }}
-      </p>
-
+      <p>{{ error || 'No pudimos recuperar la sesión.' }}</p>
       <button type="button" @click="verificarEstado">
         Reintentar
       </button>
@@ -150,15 +111,15 @@ onMounted(verificarEstado)
 
 <style scoped lang="scss">
 .full-screen-status {
-  min-height: 100vh;
-  width: 100%;
   display: grid;
   place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   padding: 40px;
   background: #f4f7fb;
   color: #233a57;
   font-family: Inter, system-ui, sans-serif;
-  box-sizing: border-box;
 }
 
 .status-card {
@@ -166,7 +127,7 @@ onMounted(verificarEstado)
   padding: 45px 36px;
   border: 1px solid #e1e9f3;
   border-radius: 17px;
-  background: #fff;
+  background: white;
   text-align: center;
   box-shadow: 0 12px 30px rgba(21, 47, 81, 0.05);
 
@@ -196,10 +157,10 @@ onMounted(verificarEstado)
 .error-card button {
   margin-top: 25px;
   padding: 11px 23px;
-  background: #265b9c;
-  border: 0;
-  color: #fff;
+  border: none;
   border-radius: 9px;
+  background: #265b9c;
+  color: white;
   font-weight: 600;
   cursor: pointer;
 }

@@ -1,3 +1,4 @@
+
 export type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 export interface UsuarioSesion {
@@ -5,4 +6,10 @@ export interface UsuarioSesion {
   nombre: string
   username: string
   roles: RolUsuario[]
+  rolActivo: RolUsuario
+}
+
+export interface CambiarRolInput {
+  rol: RolUsuario
+  password?: string
 }
