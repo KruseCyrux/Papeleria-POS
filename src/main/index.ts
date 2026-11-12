@@ -31,6 +31,8 @@ import {
   limpiarSesion
 } from './modules/auth/session.service'
 
+import { registrarIpcUsuarios } from './modules/usuarios/usuarios.service'
+
 // ==========================================
 // REGISTRO DE CANALES IPC
 // ==========================================
@@ -66,6 +68,9 @@ function registerIpcHandlers(): void {
   // Login, logout, consulta de sesión y cambio de rol.
   // Todos estos canales viven en session.service.ts.
   registrarIpcSesiones()
+
+  //Gestión de usuarios: creación, actualización, eliminación y consulta.
+  registrarIpcUsuarios()
 }
 
 // ==========================================

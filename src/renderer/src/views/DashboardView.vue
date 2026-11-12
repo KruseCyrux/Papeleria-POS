@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import type { UsuarioSesion } from '../types/session'
 import CambiarPerfilDialog from '../components/CambiarPerfilDialog.vue'
+import UsuariosView from './UsuariosView.vue'
 
 import {
   LayoutDashboard,
@@ -479,6 +480,13 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
             </section>
           </div>
         </template>
+
+        <UsuariosView
+          v-else-if="
+            moduloActual === 'usuarios' &&
+            esAdministrador
+          "
+        />
 
         <template v-else>
           <div class="page-intro">

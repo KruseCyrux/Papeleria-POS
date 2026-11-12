@@ -2,17 +2,31 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
+// ==========================================
+// API GENERAL
+// ==========================================
+
 const api = {}
 
+// ==========================================
+// API DEL PUNTO DE VENTA
+// ==========================================
+
 const posAPI = {
-  // Información general
+  // ========================================
+  // INFORMACIÓN GENERAL
+  // ========================================
+
   obtenerInformacion: () =>
     ipcRenderer.invoke('app:get-info'),
 
   estadoBaseDatos: () =>
     ipcRenderer.invoke('db:status'),
 
-  // Configuración inicial
+  // ========================================
+  // CONFIGURACIÓN INICIAL
+  // ========================================
+
   requiereConfiguracionInicial: () =>
     ipcRenderer.invoke('auth:setup-status'),
 
@@ -24,7 +38,10 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('auth:create-first-admin', datos),
 
-  // Autenticación
+  // ========================================
+  // AUTENTICACIÓN
+  // ========================================
+
   iniciarSesion: (datos: {
     username: string
     password: string
@@ -37,13 +54,60 @@ const posAPI = {
   cerrarSesion: () =>
     ipcRenderer.invoke('auth:logout'),
 
-  // Cambio de perfil
+  // ========================================
+  // CAMBIO DE PERFIL
+  // ========================================
+
   cambiarRol: (datos: {
     rol: 'ADMINISTRADOR' | 'CAJERO'
     password?: string
   }) =>
-    ipcRenderer.invoke('auth:change-role', datos)
+    ipcRenderer.invoke('auth:change-role', datos),
+
+  // ========================================
+  // GESTIÓN DE USUARIOS
+  // ========================================
+
+  listarUsuarios: () =>
+    ipcRenderer.invoke('users:list'),
+
+  crearUsuario: (datos: {
+    nombre: string
+    correo: string
+    username: string
+    password: string
+    roles: Array<'ADMINISTRADOR' | 'CAJERO'>
+    autorizador?: {
+      username: string
+      password: string
+    }
+  }) =>
+    ipcRenderer.invoke('users:create', datos),
+
+  actualizarRolesUsuario: (datos: {
+    usuarioId: number
+    roles: Array<'ADMINISTRADOR' | 'CAJERO'>
+    autorizador?: {
+      username: string
+      password: string
+    }
+  }) =>
+    ipcRenderer.invoke('users:update-roles', datos),
+
+  cambiarEstadoUsuario: (datos: {
+    usuarioId: number
+    activo: boolean
+    autorizador?: {
+      username: string
+      password: string
+    }
+  }) =>
+    ipcRenderer.invoke('users:set-active', datos)
 }
+
+// ==========================================
+// EXPONER API A VUE
+// ==========================================
 
 if (process.contextIsolated) {
   try {
