@@ -32,6 +32,7 @@ import {
 } from './modules/auth/session.service'
 
 import { registrarIpcUsuarios } from './modules/usuarios/usuarios.service'
+import { registrarIpcProductos } from './modules/productos/productos.services'
 
 // ==========================================
 // REGISTRO DE CANALES IPC
@@ -71,6 +72,9 @@ function registerIpcHandlers(): void {
 
   //Gestión de usuarios: creación, actualización, eliminación y consulta.
   registrarIpcUsuarios()
+
+  // Productos y servicios
+  registrarIpcProductos()
 }
 
 // ==========================================

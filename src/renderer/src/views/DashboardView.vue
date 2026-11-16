@@ -5,6 +5,7 @@ import type { Component } from 'vue'
 import type { UsuarioSesion } from '../types/session'
 import CambiarPerfilDialog from '../components/CambiarPerfilDialog.vue'
 import UsuariosView from './UsuariosView.vue'
+import ProductosView from './ProductosView.vue'
 
 import {
   LayoutDashboard,
@@ -480,6 +481,11 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
             </section>
           </div>
         </template>
+
+        <ProductosView
+          v-else-if="moduloActual === 'productos'"
+          :puede-administrar="esAdministrador"
+        />
 
         <UsuariosView
           v-else-if="

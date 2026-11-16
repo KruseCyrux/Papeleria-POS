@@ -102,7 +102,41 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('users:set-active', datos)
+    ipcRenderer.invoke('users:set-active', datos),
+
+// ==========================================
+// PRODUCTOS Y SERVICIOS
+// ==========================================
+
+listarCatalogo: () =>
+  ipcRenderer.invoke('catalog:list'),
+
+guardarCatalogo: (datos: {
+  id?: number
+  codigo: string
+  nombre: string
+  descripcion: string
+  categoria: string
+  tipo: 'PRODUCTO' | 'SERVICIO'
+  unidadBase: string
+  stockInicial: number
+  stockMinimo: number
+  costoMicro: number
+  activo: boolean
+  presentaciones: Array<{
+    id?: number
+    nombre: string
+    unidadesBase: number
+    precioCentavos: number
+    codigoBarras: string
+    activo: boolean
+  }>
+  materiales: Array<{
+    materialId: number
+    cantidadBase: number
+  }>
+}) => ipcRenderer.invoke('catalog:save', datos)
+
 }
 
 // ==========================================

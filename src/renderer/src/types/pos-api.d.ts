@@ -1,6 +1,10 @@
 
 import type { ElectronAPI } from '@electron-toolkit/preload'
 import type { UsuarioSesion } from './session'
+import type {
+  GuardarProductoInput,
+  ProductoCatalogo
+} from './catalogo'
 
 export {}
 
@@ -23,6 +27,12 @@ declare global {
     requiereConfiguracionInicial(): Promise<{
       requiereConfiguracion: boolean
     }>
+
+    listarCatalogo(): Promise<ProductoCatalogo[]>
+
+    guardarCatalogo(
+      datos: GuardarProductoInput
+    ): Promise<{ id: number }>
 
     crearPrimerAdministrador(datos: {
       nombre: string
