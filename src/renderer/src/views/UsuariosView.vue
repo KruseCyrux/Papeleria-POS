@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
@@ -6,13 +7,14 @@ import {
   Users,
   ShieldCheck,
   UserRound,
+  ShoppingCart,
   X,
   Save,
   LockKeyhole,
   RefreshCw
 } from 'lucide-vue-next'
 import type { RolUsuario } from '../types/session'
-import { ShoppingCart } from 'lucide-vue-next'
+import ConfirmarEstadoUsuarioDialog from '../components/ConfirmarEstadoUsuarioDialog.vue'
 
 interface Usuario {
   id: number
@@ -31,6 +33,8 @@ const cargando = ref(false)
 const guardando = ref(false)
 const error = ref('')
 const errorFormulario = ref('')
+const aviso = ref('')
+
 const busqueda = ref('')
 const filtroRol = ref('TODOS')
 const filtroEstado = ref('TODOS')
@@ -38,34 +42,25 @@ const filtroEstado = ref('TODOS')
 const mostrarFormulario = ref(false)
 const modoFormulario = ref<ModoFormulario>('crear')
 const usuarioEditando = ref<Usuario | null>(null)
+const usuarioCambiandoEstado = ref<Usuario | null>(null)
 
-const formulario = ref({
-  nombre: '',
-  correo: '',
-  username: '',
-  password: '',
-  confirmar: '',
-  administrador: false,
-  cajero: true
-})
+function formularioVacio() {
+  return {
+    nombre: '',
+    correo: '',
+    username: '',
+    password: '',
+    confirmar: '',
+    administrador: false,
+    cajero: true
+  }
+}
+
+const formulario = ref(formularioVacio())
 
 const autorizador = ref({
   username: '',
   password: ''
-})
-
-const requiereAutorizacion = computed(() => {
-  if (!mostrarFormulario.value) return false
-
-  if (modoFormulario.value === 'crear') {
-    return formulario.value.administrador
-  }
-
-  const yaEraAdministrador =
-    usuarioEditando.value?.roles.includes('ADMINISTRADOR')
-
-  return formulario.value.administrador ||
-    Boolean(yaEraAdministrador)
 })
 
 const rolesSeleccionados = computed<RolUsuario[]>(() => {
@@ -82,12 +77,27 @@ const rolesSeleccionados = computed<RolUsuario[]>(() => {
   return roles
 })
 
+const requiereAutorizacion = computed(() => {
+  if (!mostrarFormulario.value) return false
+
+  if (modoFormulario.value === 'crear') {
+    return formulario.value.administrador
+  }
+
+  return (
+    formulario.value.administrador ||
+    Boolean(
+      usuarioEditando.value?.roles.includes('ADMINISTRADOR')
+    )
+  )
+})
+
 const usuariosFiltrados = computed(() => {
   const texto = busqueda.value.trim().toLowerCase()
 
   return usuarios.value.filter((usuario) => {
     const coincideTexto =
-      !texto ||
+      texto.length === 0 ||
       usuario.nombre.toLowerCase().includes(texto) ||
       usuario.correo.toLowerCase().includes(texto) ||
       usuario.username.toLowerCase().includes(texto)
@@ -106,12 +116,14 @@ const usuariosFiltrados = computed(() => {
 })
 
 const totalActivos = computed(
-  () => usuarios.value.filter((u) => u.activo).length
+  () => usuarios.value.filter((usuario) => usuario.activo).length
 )
 
 const totalAdministradores = computed(
   () => usuarios.value.filter(
-    (u) => u.activo && u.roles.includes('ADMINISTRADOR')
+    (usuario) =>
+      usuario.activo &&
+      usuario.roles.includes('ADMINISTRADOR')
   ).length
 )
 
@@ -124,28 +136,18 @@ async function cargarUsuarios(): Promise<void> {
   } catch (err) {
     error.value = err instanceof Error
       ? err.message
-      : 'No fue posible cargar los usuarios.'
+      : 'No fue posible consultar los usuarios.'
   } finally {
     cargando.value = false
   }
 }
 
 function limpiarFormulario(): void {
-  formulario.value = {
-    nombre: '',
-    correo: '',
-    username: '',
-    password: '',
-    confirmar: '',
-    administrador: false,
-    cajero: true
-  }
-
+  formulario.value = formularioVacio()
   autorizador.value = {
     username: '',
     password: ''
   }
-
   errorFormulario.value = ''
 }
 
@@ -158,15 +160,15 @@ function abrirNuevo(): void {
 
 function abrirEditar(usuario: Usuario): void {
   limpiarFormulario()
+
   usuarioEditando.value = usuario
   modoFormulario.value = 'editar'
 
   formulario.value = {
+    ...formularioVacio(),
     nombre: usuario.nombre,
     correo: usuario.correo,
     username: usuario.username,
-    password: '',
-    confirmar: '',
     administrador: usuario.roles.includes('ADMINISTRADOR'),
     cajero: usuario.roles.includes('CAJERO')
   }
@@ -176,7 +178,9 @@ function abrirEditar(usuario: Usuario): void {
 
 function cerrarFormulario(): void {
   if (guardando.value) return
+
   mostrarFormulario.value = false
+  usuarioEditando.value = null
   limpiarFormulario()
 }
 
@@ -185,7 +189,7 @@ async function guardar(): Promise<void> {
 
   errorFormulario.value = ''
 
-  if (rolesSeleccionados.value.length === 0) {
+  if (!rolesSeleccionados.value.length) {
     errorFormulario.value = 'Selecciona al menos un rol.'
     return
   }
@@ -197,7 +201,10 @@ async function guardar(): Promise<void> {
       return
     }
 
-    if (formulario.value.password !== formulario.value.confirmar) {
+    if (
+      formulario.value.password !==
+      formulario.value.confirmar
+    ) {
       errorFormulario.value = 'Las contraseñas no coinciden.'
       return
     }
@@ -205,7 +212,8 @@ async function guardar(): Promise<void> {
 
   if (
     requiereAutorizacion.value &&
-    (!autorizador.value.username || !autorizador.value.password)
+    (!autorizador.value.username.trim() ||
+      !autorizador.value.password)
   ) {
     errorFormulario.value =
       'Introduce las credenciales del Administrador que autoriza.'
@@ -218,7 +226,7 @@ async function guardar(): Promise<void> {
     const credenciales = requiereAutorizacion.value
       ? {
           autorizador: {
-            username: autorizador.value.username,
+            username: autorizador.value.username.trim(),
             password: autorizador.value.password
           }
         }
@@ -233,88 +241,57 @@ async function guardar(): Promise<void> {
         roles: rolesSeleccionados.value,
         ...credenciales
       })
+
+      aviso.value = 'Usuario creado correctamente.'
     } else if (usuarioEditando.value) {
       await window.posAPI.actualizarRolesUsuario({
         usuarioId: usuarioEditando.value.id,
         roles: rolesSeleccionados.value,
         ...credenciales
       })
+
+      aviso.value = 'Roles actualizados correctamente.'
     }
 
-    cerrarFormulario()
     mostrarFormulario.value = false
+    usuarioEditando.value = null
+    limpiarFormulario()
+
     await cargarUsuarios()
   } catch (err) {
     errorFormulario.value = err instanceof Error
       ? err.message
-      : 'No se pudo guardar el usuario.'
+      : 'No fue posible guardar los cambios.'
   } finally {
-    autorizador.value.password = ''
+    guardando.value = false
     formulario.value.password = ''
     formulario.value.confirmar = ''
-    guardando.value = false
+    autorizador.value.password = ''
   }
 }
 
-async function cambiarEstado(usuario: Usuario): Promise<void> {
-  const accion = usuario.activo ? 'desactivar' : 'activar'
+function abrirCambioEstado(usuario: Usuario): void {
+  usuarioCambiandoEstado.value = usuario
+}
 
-  if (!confirm(`¿Deseas ${accion} a ${usuario.nombre}?`)) {
-    return
-  }
-
-  let credenciales:
-    | { username: string; password: string }
-    | undefined
-
-  if (
-    !usuario.activo &&
-    usuario.roles.includes('ADMINISTRADOR')
-  ) {
-    const username = prompt(
-      'Username del Administrador que autoriza:'
-    )
-
-    if (username === null) return
-
-    const password = prompt(
-      'Contraseña del Administrador que autoriza:'
-    )
-
-    if (password === null) return
-
-    credenciales = { username, password }
-  }
-
-  error.value = ''
-
-  try {
-    await window.posAPI.cambiarEstadoUsuario({
-      usuarioId: usuario.id,
-      activo: !usuario.activo,
-      ...(credenciales ? { autorizador: credenciales } : {})
-    })
-
-    await cargarUsuarios()
-  } catch (err) {
-    error.value = err instanceof Error
-      ? err.message
-      : 'No se pudo actualizar el estado.'
-  } finally {
-    if (credenciales) credenciales.password = ''
-  }
+async function estadoActualizado(): Promise<void> {
+  usuarioCambiandoEstado.value = null
+  aviso.value = 'Estado del usuario actualizado correctamente.'
+  await cargarUsuarios()
 }
 
 function fechaCorta(valor: string): string {
   const fecha = new Date(valor)
 
-  return Number.isNaN(fecha.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat('es-MX', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      }).format(fecha)
+  if (Number.isNaN(fecha.getTime())) {
+    return '—'
+  }
+
+  return new Intl.DateTimeFormat('es-MX', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  }).format(fecha)
 }
 
 onMounted(cargarUsuarios)
@@ -322,21 +299,25 @@ onMounted(cargarUsuarios)
 
 <template>
   <div class="users-page">
-    <div class="page-heading">
+    <header class="page-heading">
       <div>
         <p class="eyebrow">ADMINISTRACIÓN DEL SISTEMA</p>
         <h1>Usuarios y permisos</h1>
         <p>
-          Gestiona las cuentas, perfiles y accesos
+          Gestiona las cuentas y perfiles de acceso
           de tu Punto de Venta.
         </p>
       </div>
 
-      <button class="primary-btn" @click="abrirNuevo">
+      <button
+        type="button"
+        class="primary-btn"
+        @click="abrirNuevo"
+      >
         <UserPlus :size="18" />
         Nuevo usuario
       </button>
-    </div>
+    </header>
 
     <section class="summary-grid">
       <div class="summary-card">
@@ -376,9 +357,14 @@ onMounted(cargarUsuarios)
         </button>
       </div>
 
+      <p v-if="aviso" class="success-message" role="status">
+        {{ aviso }}
+      </p>
+
       <div class="filters">
         <div class="search-box">
           <Search :size="18" />
+
           <input
             v-model="busqueda"
             type="search"
@@ -475,14 +461,11 @@ onMounted(cargarUsuarios)
                   >
                     Editar roles
                   </button>
+
                   <button
                     type="button"
-                    :disabled="
-                      !usuario.activo &&
-                      usuario.roles.includes('ADMINISTRADOR')
-                    "
                     :class="{ danger: usuario.activo }"
-                    @click="cambiarEstado(usuario)"
+                    @click="abrirCambioEstado(usuario)"
                   >
                     {{ usuario.activo ? 'Desactivar' : 'Activar' }}
                   </button>
@@ -505,6 +488,7 @@ onMounted(cargarUsuarios)
       </p>
     </section>
 
+    <!-- FORMULARIO DE CREACIÓN / ASIGNACIÓN DE ROLES -->
     <div
       v-if="mostrarFormulario"
       class="modal-overlay"
@@ -532,6 +516,7 @@ onMounted(cargarUsuarios)
             type="button"
             class="close-btn"
             aria-label="Cerrar"
+            :disabled="guardando"
             @click="cerrarFormulario"
           >
             <X :size="20" />
@@ -539,7 +524,10 @@ onMounted(cargarUsuarios)
         </header>
 
         <form @submit.prevent="guardar">
-          <div v-if="modoFormulario === 'crear'" class="form-grid">
+          <div
+            v-if="modoFormulario === 'crear'"
+            class="form-grid"
+          >
             <label>
               Nombre completo
               <input
@@ -572,8 +560,8 @@ onMounted(cargarUsuarios)
             </label>
 
             <div class="form-note">
-              Cada usuario tendrá una cuenta individual
-              para acceder y registrar sus operaciones.
+              Cada empleado tendrá una cuenta individual
+              para ingresar y registrar sus operaciones.
             </div>
 
             <label>
@@ -603,38 +591,33 @@ onMounted(cargarUsuarios)
           <div class="roles-section">
             <h3>Roles asignados</h3>
 
-  <div class="role-options">
-  <!-- Rol Cajero -->
-  <label class="role-option">
-    <input
-      v-model="formulario.cajero"
-      type="checkbox"
-    />
+            <div class="role-options">
+              <label class="role-option">
+                <input
+                  v-model="formulario.cajero"
+                  type="checkbox"
+                />
+                <ShoppingCart :size="22" />
+                <span>
+                  <strong>Cajero</strong>
+                  <small>Ventas y operaciones de caja</small>
+                </span>
+              </label>
 
-    <ShoppingCart :size="22" />
+              <label class="role-option">
+                <input
+                  v-model="formulario.administrador"
+                  type="checkbox"
+                />
+                <ShieldCheck :size="22" />
+                <span>
+                  <strong>Administrador</strong>
+                  <small>Gestión y permisos del sistema</small>
+                </span>
+              </label>
+            </div>
+          </div>
 
-    <span>
-      <strong>Cajero</strong>
-      <small>Ventas y operaciones de caja</small>
-    </span>
-  </label>
-
-  <!-- Rol Administrador -->
-  <label class="role-option">
-    <input
-      v-model="formulario.administrador"
-      type="checkbox"
-    />
-
-    <ShieldCheck :size="22" />
-
-    <span>
-      <strong>Administrador</strong>
-      <small>Gestión y permisos del sistema</small>
-    </span>
-  </label>
-</div>
-</div>
           <div
             v-if="requiereAutorizacion"
             class="authorization-section"
@@ -696,16 +679,20 @@ onMounted(cargarUsuarios)
               :disabled="guardando"
             >
               <Save :size="17" />
-              {{
-                guardando
-                  ? 'Guardando...'
-                  : 'Guardar usuario'
-              }}
+              {{ guardando ? 'Guardando...' : 'Guardar usuario' }}
             </button>
           </footer>
         </form>
       </section>
     </div>
+
+    <!-- DIÁLOGO SEGURO PARA ACTIVAR / DESACTIVAR -->
+    <ConfirmarEstadoUsuarioDialog
+      v-if="usuarioCambiandoEstado"
+      :usuario="usuarioCambiandoEstado"
+      @cerrar="usuarioCambiandoEstado = null"
+      @actualizado="estadoActualizado"
+    />
   </div>
 </template>
 
@@ -718,6 +705,12 @@ onMounted(cargarUsuarios)
 
   * {
     box-sizing: border-box;
+  }
+
+  button,
+  input,
+  select {
+    font: inherit;
   }
 }
 
@@ -767,14 +760,19 @@ onMounted(cargarUsuarios)
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 }
 
 .primary-btn {
-  border: 0;
+  border: none;
   background: #265b9c;
-  color: #fff;
+  color: white;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: #194779;
   }
 }
@@ -782,7 +780,7 @@ onMounted(cargarUsuarios)
 .secondary-btn,
 .refresh-btn {
   border: 1px solid #dce5f0;
-  background: white;
+  background: #fff;
   color: #526781;
 }
 
@@ -868,7 +866,7 @@ onMounted(cargarUsuarios)
   color: #8092a9;
 
   input {
-    border: 0;
+    border: none;
     padding-left: 0;
   }
 }
@@ -990,6 +988,15 @@ td {
   font-size: 12px;
 }
 
+.success-message {
+  margin: 0 0 18px;
+  padding: 12px 15px;
+  border-radius: 9px;
+  background: #eaf7ee;
+  color: #267449;
+  font-size: 12px;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -1022,7 +1029,7 @@ td {
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 0;
+  border: none;
   border-radius: 9px;
   background: #f1f4f8;
   cursor: pointer;
@@ -1050,6 +1057,11 @@ td {
     border-radius: 9px;
     outline: none;
     color: #253952;
+
+    &:focus {
+      border-color: #4c85c5;
+      box-shadow: 0 0 0 3px rgba(76, 133, 197, 0.1);
+    }
   }
 }
 
@@ -1126,6 +1138,7 @@ td {
     margin: 6px 0 0;
     color: #63809e;
     font-size: 11px;
+    line-height: 1.6;
   }
 }
 
