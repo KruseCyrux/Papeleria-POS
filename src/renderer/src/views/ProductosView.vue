@@ -1,8 +1,19 @@
+
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
-  Plus, Search, Package, Printer, Boxes,
-  Pencil, Save, X, Trash2, RefreshCw
+  Plus,
+  Search,
+  Package,
+  Printer,
+  Boxes,
+  Pencil,
+  Save,
+  X,
+  Trash2,
+  RefreshCw,
+  Power,
+  PowerOff
 } from 'lucide-vue-next'
 
 import type {
@@ -11,6 +22,11 @@ import type {
   TipoCatalogo
 } from '../types/catalogo'
 
+import ConfirmarAccionCatalogoDialog
+  from '../components/ConfirmarAccionCatalogoDialog.vue'
+
+type Accion = 'ACTIVAR' | 'DESACTIVAR' | 'ELIMINAR'
+
 const props = defineProps<{
   puedeAdministrar: boolean
 }>()
@@ -18,6 +34,7 @@ const props = defineProps<{
 const catalogo = ref<ProductoCatalogo[]>([])
 const cargando = ref(false)
 const guardando = ref(false)
+
 const error = ref('')
 const errorFormulario = ref('')
 const aviso = ref('')
@@ -25,8 +42,12 @@ const aviso = ref('')
 const busqueda = ref('')
 const filtroTipo = ref('TODOS')
 const filtroEstado = ref('TODOS')
+
 const mostrarFormulario = ref(false)
 const editando = ref(false)
+
+const productoAccion = ref<ProductoCatalogo | null>(null)
+const accionSeleccionada = ref<Accion>('DESACTIVAR')
 
 function formularioNuevo(): GuardarProductoInput {
   return {
@@ -40,13 +61,15 @@ function formularioNuevo(): GuardarProductoInput {
     stockMinimo: 0,
     costoMicro: 0,
     activo: true,
-    presentaciones: [{
-      nombre: 'Unidad',
-      unidadesBase: 1,
-      precioCentavos: 0,
-      codigoBarras: '',
-      activo: true
-    }],
+    presentaciones: [
+      {
+        nombre: 'Unidad',
+        unidadesBase: 1,
+        precioCentavos: 0,
+        codigoBarras: '',
+        activo: true
+      }
+    ],
     materiales: []
   }
 }
@@ -54,46 +77,57 @@ function formularioNuevo(): GuardarProductoInput {
 const form = ref<GuardarProductoInput>(formularioNuevo())
 const costoPesos = ref('0.00')
 const preciosPesos = ref<string[]>(['0.00'])
-const filtro = computed(() =>
-  catalogo.value.filter((p) => {
-    const q = busqueda.value.trim().toLowerCase()
 
-    const coincide =
-      !q ||
-      p.codigo.toLowerCase().includes(q) ||
-      p.nombre.toLowerCase().includes(q) ||
-      p.categoria.toLowerCase().includes(q)
+const filtrados = computed(() => {
+  const texto = busqueda.value.trim().toLowerCase()
 
-    return coincide &&
-      (filtroTipo.value === 'TODOS' ||
-        filtroTipo.value === p.tipo) &&
-      (filtroEstado.value === 'TODOS' ||
-        (filtroEstado.value === 'ACTIVOS' && p.activo) ||
-        (filtroEstado.value === 'INACTIVOS' && !p.activo))
+  return catalogo.value.filter((producto) => {
+    const coincideBusqueda =
+      !texto ||
+      producto.codigo.toLowerCase().includes(texto) ||
+      producto.nombre.toLowerCase().includes(texto) ||
+      producto.categoria.toLowerCase().includes(texto)
+
+    const coincideTipo =
+      filtroTipo.value === 'TODOS' ||
+      filtroTipo.value === producto.tipo
+
+    const coincideEstado =
+      filtroEstado.value === 'TODOS' ||
+      (filtroEstado.value === 'ACTIVOS' && producto.activo) ||
+      (filtroEstado.value === 'INACTIVOS' && !producto.activo)
+
+    return coincideBusqueda && coincideTipo && coincideEstado
   })
+})
+
+const totalProductos = computed(
+  () => catalogo.value.filter(
+    (producto) => producto.tipo === 'PRODUCTO'
+  ).length
 )
 
-const totalProductos = computed(() =>
-  catalogo.value.filter((p) => p.tipo === 'PRODUCTO').length
+const totalServicios = computed(
+  () => catalogo.value.filter(
+    (producto) => producto.tipo === 'SERVICIO'
+  ).length
 )
 
-const totalServicios = computed(() =>
-  catalogo.value.filter((p) => p.tipo === 'SERVICIO').length
-)
-
-const stockBajo = computed(() =>
-  catalogo.value.filter((p) =>
-    p.tipo === 'PRODUCTO' &&
-    p.activo &&
-    p.stockBase !== null &&
-    p.stockMinimo !== null &&
-    p.stockBase <= p.stockMinimo
+const stockBajo = computed(
+  () => catalogo.value.filter((producto) =>
+    producto.tipo === 'PRODUCTO' &&
+    producto.activo &&
+    producto.stockBase !== null &&
+    producto.stockMinimo !== null &&
+    producto.stockBase <= producto.stockMinimo
   ).length
 )
 
 const materialesDisponibles = computed(() =>
   catalogo.value.filter(
-    (p) => p.tipo === 'PRODUCTO' && p.activo
+    (producto) =>
+      producto.tipo === 'PRODUCTO' &&
+      producto.activo
   )
 )
 
@@ -106,18 +140,12 @@ function moneda(centavos: number): string {
 
 function precioMinimo(producto: ProductoCatalogo): string {
   const precios = producto.presentaciones
-    .filter((p) => p.activo)
-    .map((p) => p.precioCentavos)
+    .filter((presentacion) => presentacion.activo)
+    .map((presentacion) => presentacion.precioCentavos)
 
-  if (precios.length === 0) {
-    return '—'
-  }
-
-  return moneda(Math.min(...precios))
-}
-
-function importeTexto(centavos: number): string {
-  return (centavos / 100).toFixed(2)
+  return precios.length
+    ? moneda(Math.min(...precios))
+    : '—'
 }
 
 function pesosAEntero(
@@ -137,11 +165,16 @@ function pesosAEntero(
     )
   }
 
-  const [entero, fraccion = ''] = valor.split('.')
-  const unidades = BigInt(entero) * BigInt(factor)
-  const fraccionAjustada = fraccion.padEnd(decimales, '0')
-  const resultado = unidades +
-    BigInt(fraccionAjustada || '0')
+  const [parteEntera, fraccion = ''] = valor.split('.')
+
+  const unidades =
+    BigInt(parteEntera) * BigInt(factor)
+
+  const fraccionAjustada =
+    fraccion.padEnd(decimales, '0')
+
+  const resultado =
+    unidades + BigInt(fraccionAjustada || '0')
 
   if (resultado > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new Error('El importe excede el límite permitido.')
@@ -156,16 +189,17 @@ async function cargar(): Promise<void> {
 
   try {
     catalogo.value = await window.posAPI.listarCatalogo()
-  } catch (e) {
-    error.value = e instanceof Error
-      ? e.message
-      : 'No se pudo cargar el catálogo.'
+  } catch (err) {
+    error.value =
+      err instanceof Error
+        ? err.message
+        : 'No se pudo cargar el catálogo.'
   } finally {
     cargando.value = false
   }
 }
 
-function nuevo(tipo: TipoCatalogo = 'PRODUCTO'): void {
+function nuevo(tipo: TipoCatalogo): void {
   if (!props.puedeAdministrar) return
 
   form.value = formularioNuevo()
@@ -178,8 +212,8 @@ function nuevo(tipo: TipoCatalogo = 'PRODUCTO'): void {
 
   costoPesos.value = '0.00'
   preciosPesos.value = ['0.00']
-  editando.value = false
   errorFormulario.value = ''
+  editando.value = false
   mostrarFormulario.value = true
 }
 
@@ -202,15 +236,18 @@ function editar(producto: ProductoCatalogo): void {
     costoMicro: producto.costoMicro,
     activo: producto.activo,
     presentaciones: producto.presentaciones
-      .filter((p) => p.activo)
-      .map((p) => ({ ...p })),
-    materiales: producto.materiales.map((m) => ({ ...m }))
+      .filter((presentacion) => presentacion.activo)
+      .map((presentacion) => ({ ...presentacion })),
+    materiales: producto.materiales.map(
+      (material) => ({ ...material })
+    )
   }
 
-  if (!form.value.presentaciones.length) {
+  if (form.value.presentaciones.length === 0) {
     form.value.presentaciones.push({
       nombre: producto.tipo === 'SERVICIO'
-        ? 'Servicio' : 'Unidad',
+        ? 'Servicio'
+        : 'Unidad',
       unidadesBase: 1,
       precioCentavos: 0,
       codigoBarras: '',
@@ -223,20 +260,34 @@ function editar(producto: ProductoCatalogo): void {
   ).toFixed(6)
 
   preciosPesos.value = form.value.presentaciones.map(
-    (p) => importeTexto(p.precioCentavos)
+    (presentacion) =>
+      (presentacion.precioCentavos / 100).toFixed(2)
   )
 
   mostrarFormulario.value = true
 }
 
+function cerrarFormulario(): void {
+  if (guardando.value) return
+
+  mostrarFormulario.value = false
+  errorFormulario.value = ''
+}
+
+function cambiarTipo(tipo: TipoCatalogo): void {
+  if (editando.value) return
+  nuevo(tipo)
+}
+
 function agregarPresentacion(): void {
   form.value.presentaciones.push({
     nombre: '',
-    unidadesBase: form.value.tipo === 'SERVICIO' ? 1 : 1,
+    unidadesBase: 1,
     precioCentavos: 0,
     codigoBarras: '',
     activo: true
   })
+
   preciosPesos.value.push('0.00')
 }
 
@@ -258,29 +309,32 @@ function quitarMaterial(indice: number): void {
   form.value.materiales.splice(indice, 1)
 }
 
-function cambiarTipo(tipo: TipoCatalogo): void {
-  if (editando.value) return
-  nuevo(tipo)
-}
-
 async function guardar(): Promise<void> {
   if (guardando.value) return
 
   errorFormulario.value = ''
 
   try {
-    const costoMicro = editando.value &&
-      form.value.tipo === 'PRODUCTO'
-      ? form.value.costoMicro
-      : pesosAEntero(costoPesos.value, 1_000_000, 6)
+    const costoMicro =
+      editando.value && form.value.tipo === 'PRODUCTO'
+        ? form.value.costoMicro
+        : pesosAEntero(
+            costoPesos.value,
+            1_000_000,
+            6
+          )
 
     const presentaciones = form.value.presentaciones.map(
-      (p, i) => ({
-        ...p,
-        unidadesBase: form.value.tipo === 'SERVICIO'
-          ? 1 : Number(p.unidadesBase),
+      (presentacion, indice) => ({
+        ...presentacion,
+        unidadesBase:
+          form.value.tipo === 'SERVICIO'
+            ? 1
+            : Number(presentacion.unidadesBase),
         precioCentavos: pesosAEntero(
-          preciosPesos.value[i], 100, 2
+          preciosPesos.value[indice],
+          100,
+          2
         )
       })
     )
@@ -288,15 +342,17 @@ async function guardar(): Promise<void> {
     const datos: GuardarProductoInput = {
       ...form.value,
       stockInicial: editando.value
-        ? 0 : Number(form.value.stockInicial),
+        ? 0
+        : Number(form.value.stockInicial),
       stockMinimo: form.value.tipo === 'PRODUCTO'
-        ? Number(form.value.stockMinimo) : 0,
+        ? Number(form.value.stockMinimo)
+        : 0,
       costoMicro,
       presentaciones,
       materiales: form.value.tipo === 'SERVICIO'
-        ? form.value.materiales.map((m) => ({
-            materialId: Number(m.materialId),
-            cantidadBase: Number(m.cantidadBase)
+        ? form.value.materiales.map((material) => ({
+            materialId: Number(material.materialId),
+            cantidadBase: Number(material.cantidadBase)
           }))
         : []
     }
@@ -305,19 +361,40 @@ async function guardar(): Promise<void> {
 
     await window.posAPI.guardarCatalogo(datos)
 
-    mostrarFormulario.value = false
     aviso.value = editando.value
       ? 'Registro actualizado correctamente.'
       : 'Registro creado correctamente.'
 
+    mostrarFormulario.value = false
     await cargar()
-  } catch (e) {
-    errorFormulario.value = e instanceof Error
-      ? e.message
-      : 'No se pudo guardar.'
+  } catch (err) {
+    errorFormulario.value =
+      err instanceof Error
+        ? err.message
+        : 'No se pudo guardar el registro.'
   } finally {
     guardando.value = false
   }
+}
+
+function abrirAccion(
+  producto: ProductoCatalogo,
+  accion: Accion
+): void {
+  if (!props.puedeAdministrar) return
+
+  error.value = ''
+  aviso.value = ''
+  productoAccion.value = producto
+  accionSeleccionada.value = accion
+}
+
+async function accionCompletada(
+  mensaje: string
+): Promise<void> {
+  productoAccion.value = null
+  aviso.value = mensaje
+  await cargar()
 }
 
 onMounted(cargar)
@@ -330,18 +407,26 @@ onMounted(cargar)
         <p class="eyebrow">CATÁLOGO COMERCIAL</p>
         <h1>Productos y servicios</h1>
         <p>
-          Organiza artículos, presentaciones, precios y
-          servicios de tu papelería.
+          Organiza artículos, presentaciones, precios
+          y servicios de tu papelería.
         </p>
       </div>
 
       <div v-if="puedeAdministrar" class="heading-actions">
-        <button class="secondary-btn" @click="nuevo('SERVICIO')">
+        <button
+          type="button"
+          class="secondary-btn"
+          @click="nuevo('SERVICIO')"
+        >
           <Printer :size="17" />
           Nuevo servicio
         </button>
 
-        <button class="primary-btn" @click="nuevo('PRODUCTO')">
+        <button
+          type="button"
+          class="primary-btn"
+          @click="nuevo('PRODUCTO')"
+        >
           <Plus :size="17" />
           Nuevo producto
         </button>
@@ -372,10 +457,13 @@ onMounted(cargar)
       <div class="panel-heading">
         <div>
           <h2>Catálogo registrado</h2>
-          <p>Consulta y administra las presentaciones.</p>
+          <p>
+            Consulta y administra los registros del sistema.
+          </p>
         </div>
 
         <button
+          type="button"
           class="secondary-btn"
           :disabled="cargando"
           @click="cargar"
@@ -385,11 +473,11 @@ onMounted(cargar)
         </button>
       </div>
 
-      <p v-if="aviso" class="success-message">
+      <p v-if="aviso" class="success-message" role="status">
         {{ aviso }}
       </p>
 
-      <p v-if="error" class="error-message">
+      <p v-if="error" class="error-message" role="alert">
         {{ error }}
       </p>
 
@@ -398,17 +486,24 @@ onMounted(cargar)
           <Search :size="17" />
           <input
             v-model="busqueda"
+            type="search"
             placeholder="Buscar código, nombre o categoría"
           />
         </div>
 
-        <select v-model="filtroTipo">
+        <select
+          v-model="filtroTipo"
+          aria-label="Filtrar por tipo"
+        >
           <option value="TODOS">Todos los tipos</option>
           <option value="PRODUCTO">Productos</option>
           <option value="SERVICIO">Servicios</option>
         </select>
 
-        <select v-model="filtroEstado">
+        <select
+          v-model="filtroEstado"
+          aria-label="Filtrar por estado"
+        >
           <option value="TODOS">Todos los estados</option>
           <option value="ACTIVOS">Activos</option>
           <option value="INACTIVOS">Inactivos</option>
@@ -432,60 +527,128 @@ onMounted(cargar)
 
           <tbody>
             <tr v-if="cargando">
-              <td :colspan="puedeAdministrar ? 8 : 7">
+              <td
+                :colspan="puedeAdministrar ? 8 : 7"
+                class="empty"
+              >
                 Cargando catálogo...
               </td>
             </tr>
 
             <tr
-              v-for="p in (cargando ? [] : filtro)"
-              :key="p.id"
+              v-for="producto in (cargando ? [] : filtrados)"
+              :key="producto.id"
             >
-              <td class="code">{{ p.codigo }}</td>
-              <td>
-                <strong>{{ p.nombre }}</strong>
-                <small>{{ p.descripcion }}</small>
+              <td class="code">
+                {{ producto.codigo }}
               </td>
+
+              <td>
+                <strong>{{ producto.nombre }}</strong>
+                <small>{{ producto.descripcion }}</small>
+              </td>
+
               <td>
                 <span class="tag">
-                  {{ p.tipo === 'PRODUCTO'
-                    ? 'Producto' : 'Servicio' }}
+                  {{
+                    producto.tipo === 'PRODUCTO'
+                      ? 'Producto'
+                      : 'Servicio'
+                  }}
                 </span>
               </td>
-              <td>{{ p.categoria || '—' }}</td>
+
               <td>
-                <template v-if="p.tipo === 'PRODUCTO'">
-                  {{ p.stockBase }} {{ p.unidadBase }}
+                {{ producto.categoria || '—' }}
+              </td>
+
+              <td>
+                <template v-if="producto.tipo === 'PRODUCTO'">
+                  {{ producto.stockBase }}
+                  {{ producto.unidadBase }}
+
                   <span
-                    v-if="p.activo &&
-                      (p.stockBase ?? 0) <= (p.stockMinimo ?? 0)"
+                    v-if="
+                      producto.activo &&
+                      (producto.stockBase ?? 0) <=
+                      (producto.stockMinimo ?? 0)
+                    "
                     class="low-stock"
                   >
                     Bajo
                   </span>
                 </template>
+
                 <template v-else>
                   No aplica
                 </template>
               </td>
-              <td>{{ precioMinimo(p) }}</td>
+
+              <td>
+                {{ precioMinimo(producto) }}
+              </td>
+
               <td>
                 <span
                   class="status"
-                  :class="{ inactive: !p.activo }"
+                  :class="{ inactive: !producto.activo }"
                 >
-                  {{ p.activo ? 'Activo' : 'Inactivo' }}
+                  {{
+                    producto.activo
+                      ? 'Activo'
+                      : 'Inactivo'
+                  }}
                 </span>
               </td>
+
               <td v-if="puedeAdministrar">
-                <button class="edit-btn" @click="editar(p)">
-                  <Pencil :size="15" />
-                  Editar
-                </button>
+                <div class="table-actions">
+                  <button
+                    type="button"
+                    class="action-btn"
+                    title="Editar registro"
+                    @click="editar(producto)"
+                  >
+                    <Pencil :size="15" />
+                    Editar
+                  </button>
+
+                  <button
+                    v-if="producto.activo"
+                    type="button"
+                    class="action-btn warning"
+                    title="Desactivar registro"
+                    @click="abrirAccion(producto, 'DESACTIVAR')"
+                  >
+                    <PowerOff :size="15" />
+                    Desactivar
+                  </button>
+
+                  <button
+                    v-else
+                    type="button"
+                    class="action-btn success"
+                    title="Activar registro"
+                    @click="abrirAccion(producto, 'ACTIVAR')"
+                  >
+                    <Power :size="15" />
+                    Activar
+                  </button>
+
+                  <button
+                    type="button"
+                    class="action-btn danger"
+                    title="Eliminar definitivamente"
+                    @click="abrirAccion(producto, 'ELIMINAR')"
+                  >
+                    <Trash2 :size="15" />
+                    Eliminar
+                  </button>
+                </div>
               </td>
             </tr>
 
-            <tr v-if="!cargando && !filtro.length">
+            <tr v-if="!cargando && !filtrados.length">
               <td
                 :colspan="puedeAdministrar ? 8 : 7"
                 class="empty"
@@ -496,28 +659,44 @@ onMounted(cargar)
           </tbody>
         </table>
       </div>
+
+      <p class="table-footer">
+        Mostrando {{ filtrados.length }} de
+        {{ catalogo.length }} registros.
+      </p>
     </section>
 
+    <!-- FORMULARIO PARA CREAR Y EDITAR -->
     <div
       v-if="mostrarFormulario"
       class="modal-overlay"
-      @click.self="!guardando && (mostrarFormulario = false)"
+      @click.self="cerrarFormulario"
     >
-      <section class="form-modal" role="dialog" aria-modal="true">
+      <section
+        class="form-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="catalogo-form-title"
+      >
         <header class="modal-header">
           <div>
             <p class="eyebrow">GESTIÓN DEL CATÁLOGO</p>
-            <h2>
+            <h2 id="catalogo-form-title">
               {{ editando ? 'Editar' : 'Nuevo' }}
-              {{ form.tipo === 'PRODUCTO'
-                ? 'producto' : 'servicio' }}
+              {{
+                form.tipo === 'PRODUCTO'
+                  ? 'producto'
+                  : 'servicio'
+              }}
             </h2>
           </div>
+
           <button
+            type="button"
             class="close-btn"
+            aria-label="Cerrar formulario"
             :disabled="guardando"
-            aria-label="Cerrar"
-            @click="mostrarFormulario = false"
+            @click="cerrarFormulario"
           >
             <X :size="19" />
           </button>
@@ -530,14 +709,17 @@ onMounted(cargar)
               :class="{ selected: form.tipo === 'PRODUCTO' }"
               @click="cambiarTipo('PRODUCTO')"
             >
-              <Package :size="18" /> Producto físico
+              <Package :size="18" />
+              Producto físico
             </button>
+
             <button
               type="button"
               :class="{ selected: form.tipo === 'SERVICIO' }"
               @click="cambiarTipo('SERVICIO')"
             >
-              <Printer :size="18" /> Servicio
+              <Printer :size="18" />
+              Servicio
             </button>
           </div>
 
@@ -546,16 +728,30 @@ onMounted(cargar)
           <div class="form-grid">
             <label>
               Código interno
-              <input v-model.trim="form.codigo" required />
+              <input
+                v-model.trim="form.codigo"
+                maxlength="60"
+                required
+              />
             </label>
+
             <label>
               Nombre
-              <input v-model.trim="form.nombre" required />
+              <input
+                v-model.trim="form.nombre"
+                maxlength="150"
+                required
+              />
             </label>
+
             <label>
               Categoría
-              <input v-model.trim="form.categoria" />
+              <input
+                v-model.trim="form.categoria"
+                maxlength="100"
+              />
             </label>
+
             <label>
               Estado
               <select v-model="form.activo">
@@ -563,16 +759,23 @@ onMounted(cargar)
                 <option :value="false">Inactivo</option>
               </select>
             </label>
+
             <label class="full-width">
               Descripción
-              <textarea v-model="form.descripcion" rows="2" />
+              <textarea
+                v-model="form.descripcion"
+                rows="2"
+                maxlength="1000"
+              />
             </label>
           </div>
 
           <h3>
-            {{ form.tipo === 'PRODUCTO'
-              ? 'Inventario y costo inicial'
-              : 'Costo estimado del servicio' }}
+            {{
+              form.tipo === 'PRODUCTO'
+                ? 'Inventario y costo inicial'
+                : 'Costo estimado del servicio'
+            }}
           </h3>
 
           <div class="form-grid">
@@ -581,10 +784,11 @@ onMounted(cargar)
                 Unidad base
                 <input
                   v-model.trim="form.unidadBase"
-                  placeholder="pieza, hoja, ml..."
+                  maxlength="40"
                   required
                 />
               </label>
+
               <label>
                 Stock mínimo
                 <input
@@ -595,6 +799,7 @@ onMounted(cargar)
                   required
                 />
               </label>
+
               <label v-if="!editando">
                 Existencias iniciales
                 <input
@@ -618,41 +823,54 @@ onMounted(cargar)
                 type="text"
                 inputmode="decimal"
                 placeholder="0.00"
-                :disabled="editando && form.tipo === 'PRODUCTO'"
+                :disabled="
+                  editando &&
+                  form.tipo === 'PRODUCTO'
+                "
                 required
               />
             </label>
           </div>
 
-          <p v-if="editando && form.tipo === 'PRODUCTO'" class="hint">
-            Las existencias y el costo promedio se modificarán
-            mediante compras y movimientos de inventario.
+          <p
+            v-if="editando && form.tipo === 'PRODUCTO'"
+            class="hint"
+          >
+            Las existencias y el costo promedio se
+            modificarán desde Inventario y Compras.
           </p>
 
           <div class="section-title">
             <h3>Presentaciones y precios</h3>
+
             <button
               v-if="form.tipo === 'PRODUCTO'"
               type="button"
               @click="agregarPresentacion"
             >
-              <Plus :size="15" /> Agregar presentación
+              <Plus :size="15" />
+              Agregar presentación
             </button>
           </div>
 
           <div
-            v-for="(p, i) in form.presentaciones"
-            :key="i"
+            v-for="(presentacion, indice) in form.presentaciones"
+            :key="indice"
             class="presentation-row"
           >
             <label>
               Presentación
-              <input v-model.trim="p.nombre" required />
+              <input
+                v-model.trim="presentacion.nombre"
+                maxlength="80"
+                required
+              />
             </label>
+
             <label>
               Unidades base
               <input
-                v-model.number="p.unidadesBase"
+                v-model.number="presentacion.unidadesBase"
                 type="number"
                 min="1"
                 step="1"
@@ -660,24 +878,31 @@ onMounted(cargar)
                 required
               />
             </label>
+
             <label>
               Precio (MXN)
               <input
-                v-model="preciosPesos[i]"
-                placeholder="0.00"
+                v-model="preciosPesos[indice]"
+                type="text"
+                inputmode="decimal"
                 required
               />
             </label>
+
             <label>
               Código de barras
-              <input v-model.trim="p.codigoBarras" />
+              <input
+                v-model.trim="presentacion.codigoBarras"
+                maxlength="100"
+              />
             </label>
+
             <button
               v-if="form.presentaciones.length > 1"
               type="button"
-              class="delete-btn"
+              class="delete-presentation"
               title="Retirar presentación"
-              @click="quitarPresentacion(i)"
+              @click="quitarPresentacion(indice)"
             >
               <Trash2 :size="17" />
             </button>
@@ -686,57 +911,74 @@ onMounted(cargar)
           <template v-if="form.tipo === 'SERVICIO'">
             <div class="section-title">
               <h3>Receta de materiales</h3>
-              <button type="button" @click="agregarMaterial">
-                <Plus :size="15" /> Agregar material
+
+              <button
+                type="button"
+                @click="agregarMaterial"
+              >
+                <Plus :size="15" />
+                Agregar material
               </button>
             </div>
 
             <p class="hint">
-              Indica los materiales consumidos por cada
-              ejecución del servicio, en unidades base.
+              Especifica los materiales consumidos
+              por cada ejecución del servicio.
             </p>
 
             <div
-              v-for="(m, i) in form.materiales"
-              :key="i"
+              v-for="(material, indice) in form.materiales"
+              :key="indice"
               class="material-row"
             >
               <label>
                 Producto utilizado
-                <select v-model.number="m.materialId" required>
+                <select
+                  v-model.number="material.materialId"
+                  required
+                >
                   <option :value="0" disabled>
                     Selecciona material
                   </option>
+
                   <option
-                    v-for="material in materialesDisponibles"
-                    :key="material.id"
-                    :value="material.id"
+                    v-for="producto in materialesDisponibles"
+                    :key="producto.id"
+                    :value="producto.id"
                   >
-                    {{ material.nombre }} ({{ material.unidadBase }})
+                    {{ producto.nombre }}
+                    ({{ producto.unidadBase }})
                   </option>
                 </select>
               </label>
+
               <label>
                 Cantidad base
                 <input
-                  v-model.number="m.cantidadBase"
+                  v-model.number="material.cantidadBase"
                   type="number"
                   min="1"
                   step="1"
                   required
                 />
               </label>
+
               <button
                 type="button"
-                class="delete-btn"
-                @click="quitarMaterial(i)"
+                class="delete-presentation"
+                title="Retirar material"
+                @click="quitarMaterial(indice)"
               >
                 <Trash2 :size="17" />
               </button>
             </div>
           </template>
 
-          <p v-if="errorFormulario" class="error-message">
+          <p
+            v-if="errorFormulario"
+            class="error-message"
+            role="alert"
+          >
             {{ errorFormulario }}
           </p>
 
@@ -745,22 +987,36 @@ onMounted(cargar)
               type="button"
               class="secondary-btn"
               :disabled="guardando"
-              @click="mostrarFormulario = false"
+              @click="cerrarFormulario"
             >
               Cancelar
             </button>
+
             <button
               type="submit"
               class="primary-btn"
               :disabled="guardando"
             >
               <Save :size="16" />
-              {{ guardando ? 'Guardando...' : 'Guardar cambios' }}
+              {{
+                guardando
+                  ? 'Guardando...'
+                  : 'Guardar cambios'
+              }}
             </button>
           </footer>
         </form>
       </section>
     </div>
+
+    <!-- CONFIRMACIÓN DE ACCIONES -->
+    <ConfirmarAccionCatalogoDialog
+      v-if="productoAccion"
+      :producto="productoAccion"
+      :accion="accionSeleccionada"
+      @cerrar="productoAccion = null"
+      @completado="accionCompletada"
+    />
   </div>
 </template>
 
@@ -771,9 +1027,16 @@ onMounted(cargar)
   color: #20334d;
   font-family: Inter, system-ui, sans-serif;
 
-  * { box-sizing: border-box; }
+  * {
+    box-sizing: border-box;
+  }
 
-  button, input, textarea, select { font: inherit; }
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
 }
 
 .page-heading,
@@ -810,9 +1073,11 @@ onMounted(cargar)
   letter-spacing: 1.3px;
 }
 
-.heading-actions {
+.heading-actions,
+.table-actions {
   display: flex;
-  gap: 11px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .primary-btn,
@@ -820,9 +1085,9 @@ onMounted(cargar)
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 43px;
-  padding: 0 16px;
+  padding: 0 15px;
   border-radius: 9px;
   font-size: 12px;
   font-weight: 700;
@@ -837,12 +1102,12 @@ onMounted(cargar)
 .primary-btn {
   border: none;
   background: #265b9c;
-  color: #fff;
+  color: white;
 }
 
 .secondary-btn {
   border: 1px solid #dce5f0;
-  background: #fff;
+  background: white;
   color: #526781;
 }
 
@@ -857,7 +1122,7 @@ onMounted(cargar)
 .catalog-panel {
   border: 1px solid #e5ebf3;
   border-radius: 13px;
-  background: #fff;
+  background: white;
 }
 
 .summary-card {
@@ -866,23 +1131,37 @@ onMounted(cargar)
   gap: 10px;
   padding: 21px;
 
-  svg { color: #3574b7; }
+  svg {
+    color: #3574b7;
+  }
 
   span {
     color: #728198;
     font-size: 12px;
   }
 
-  strong { font-size: 27px; }
+  strong {
+    font-size: 27px;
+  }
 }
 
-.catalog-panel { padding: 24px; }
+.catalog-panel {
+  padding: 24px;
+}
 
 .panel-heading {
   margin-bottom: 21px;
 
-  h2 { margin: 0 0 5px; font-size: 17px; }
-  p { margin: 0; color: #8090a4; font-size: 12px; }
+  h2 {
+    margin: 0 0 5px;
+    font-size: 17px;
+  }
+
+  p {
+    margin: 0;
+    color: #8090a4;
+    font-size: 12px;
+  }
 }
 
 .filters {
@@ -920,16 +1199,20 @@ onMounted(cargar)
   }
 }
 
-.table-scroll { width: 100%; overflow-x: auto; }
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
 
 table {
   width: 100%;
-  min-width: 950px;
+  min-width: 1150px;
   border-collapse: collapse;
   text-align: left;
 }
 
-th, td {
+th,
+td {
   padding: 15px 11px;
   border-bottom: 1px solid #edf1f6;
   font-size: 12px;
@@ -942,13 +1225,25 @@ th {
 }
 
 td {
-  strong, small { display: block; }
-  small { margin-top: 5px; color: #8b9aaa; }
+  strong,
+  small {
+    display: block;
+  }
+
+  small {
+    margin-top: 5px;
+    color: #8b9aaa;
+  }
 }
 
-.code { color: #2c67a5; font-weight: 650; }
+.code {
+  color: #2c67a5;
+  font-weight: 650;
+}
 
-.tag, .status, .low-stock {
+.tag,
+.status,
+.low-stock {
   display: inline-flex;
   padding: 6px 9px;
   border-radius: 7px;
@@ -977,16 +1272,39 @@ td {
   color: #a46a23;
 }
 
-.edit-btn {
+.action-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  gap: 6px;
   padding: 8px 10px;
   border: 1px solid #dce7f2;
   border-radius: 8px;
   background: #fff;
   color: #346ba7;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
+
+  &:hover {
+    background: #f5f9fd;
+  }
+
+  &.warning {
+    color: #a56e25;
+    border-color: #f0e0c7;
+  }
+
+  &.success {
+    color: #26794c;
+    border-color: #d0ead9;
+  }
+
+  &.danger {
+    color: #b24c47;
+    border-color: #f0d8d6;
+  }
 }
 
 .empty {
@@ -995,7 +1313,14 @@ td {
   color: #8190a5;
 }
 
-.success-message, .error-message {
+.table-footer {
+  margin: 17px 0 0;
+  color: #8795a6;
+  font-size: 11px;
+}
+
+.success-message,
+.error-message {
   padding: 13px 15px;
   margin: 0 0 17px;
   border-radius: 9px;
@@ -1030,21 +1355,28 @@ td {
   padding: 30px;
   border: 1px solid #e1e8f2;
   border-radius: 17px;
-  background: #fff;
+  background: white;
   box-shadow: 0 26px 80px rgba(10, 25, 45, 0.24);
 
-  h2 { margin: 0; font-size: 24px; }
-  h3 { margin: 24px 0 15px; font-size: 14px; }
+  h2 {
+    margin: 0;
+    font-size: 24px;
+  }
+
+  h3 {
+    margin: 24px 0 15px;
+    font-size: 14px;
+  }
 }
 
 .close-btn {
-  border: 0;
-  background: #eef2f7;
-  border-radius: 9px;
-  width: 35px;
-  height: 35px;
   display: grid;
   place-items: center;
+  width: 35px;
+  height: 35px;
+  border: none;
+  border-radius: 9px;
+  background: #eef2f7;
   cursor: pointer;
 }
 
@@ -1058,7 +1390,7 @@ td {
     align-items: center;
     gap: 8px;
     padding: 12px 17px;
-    background: #fff;
+    background: white;
     border: 1px solid #dce5f0;
     border-radius: 9px;
     cursor: pointer;
@@ -1076,7 +1408,9 @@ td {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 
-  .full-width { grid-column: 1 / -1; }
+  .full-width {
+    grid-column: 1 / -1;
+  }
 }
 
 .form-grid label,
@@ -1102,7 +1436,7 @@ td {
   padding: 10px 12px;
   border: 1px solid #dce5ef;
   border-radius: 9px;
-  background: #fff;
+  background: white;
   color: #243a54;
   outline: none;
 
@@ -1115,7 +1449,9 @@ td {
 .section-title {
   margin-top: 26px;
 
-  h3 { margin: 0; }
+  h3 {
+    margin: 0;
+  }
 
   button {
     display: flex;
@@ -1147,14 +1483,18 @@ td {
     minmax(100px, 1.1fr)
     minmax(90px, 0.7fr)
     minmax(110px, 0.8fr)
-    minmax(110px, 1fr) 34px;
+    minmax(110px, 1fr)
+    34px;
 }
 
 .material-row {
-  grid-template-columns: minmax(200px, 2fr) minmax(100px, 1fr) 34px;
+  grid-template-columns:
+    minmax(200px, 2fr)
+    minmax(100px, 1fr)
+    34px;
 }
 
-.delete-btn {
+.delete-presentation {
   display: grid;
   place-items: center;
   width: 34px;
@@ -1178,13 +1518,5 @@ td {
   margin-top: 30px;
   padding-top: 20px;
   border-top: 1px solid #edf1f6;
-}
-
-@media (max-width: 1200px) {
-  .filters {
-    grid-template-columns: minmax(170px, 1fr) 150px 150px;
-  }
-
-  .presentation-row { gap: 8px; }
 }
 </style>

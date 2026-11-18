@@ -2,15 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
-// ==========================================
-// API GENERAL
-// ==========================================
-
 const api = {}
-
-// ==========================================
-// API DEL PUNTO DE VENTA
-// ==========================================
 
 const posAPI = {
   // ========================================
@@ -54,10 +46,6 @@ const posAPI = {
   cerrarSesion: () =>
     ipcRenderer.invoke('auth:logout'),
 
-  // ========================================
-  // CAMBIO DE PERFIL
-  // ========================================
-
   cambiarRol: (datos: {
     rol: 'ADMINISTRADOR' | 'CAJERO'
     password?: string
@@ -65,7 +53,7 @@ const posAPI = {
     ipcRenderer.invoke('auth:change-role', datos),
 
   // ========================================
-  // GESTIÓN DE USUARIOS
+  // USUARIOS Y PERMISOS
   // ========================================
 
   listarUsuarios: () =>
@@ -104,39 +92,55 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('users:set-active', datos),
 
-// ==========================================
-// PRODUCTOS Y SERVICIOS
-// ==========================================
+  // ========================================
+  // PRODUCTOS Y SERVICIOS
+  // ========================================
 
-listarCatalogo: () =>
-  ipcRenderer.invoke('catalog:list'),
+  listarCatalogo: () =>
+    ipcRenderer.invoke('catalog:list'),
 
-guardarCatalogo: (datos: {
-  id?: number
-  codigo: string
-  nombre: string
-  descripcion: string
-  categoria: string
-  tipo: 'PRODUCTO' | 'SERVICIO'
-  unidadBase: string
-  stockInicial: number
-  stockMinimo: number
-  costoMicro: number
-  activo: boolean
-  presentaciones: Array<{
+  guardarCatalogo: (datos: {
     id?: number
+    codigo: string
     nombre: string
-    unidadesBase: number
-    precioCentavos: number
-    codigoBarras: string
+    descripcion: string
+    categoria: string
+    tipo: 'PRODUCTO' | 'SERVICIO'
+    unidadBase: string
+    stockInicial: number
+    stockMinimo: number
+    costoMicro: number
     activo: boolean
-  }>
-  materiales: Array<{
-    materialId: number
-    cantidadBase: number
-  }>
-}) => ipcRenderer.invoke('catalog:save', datos)
+    presentaciones: Array<{
+      id?: number
+      nombre: string
+      unidadesBase: number
+      precioCentavos: number
+      codigoBarras: string
+      activo: boolean
+    }>
+    materiales: Array<{
+      materialId: number
+      cantidadBase: number
+    }>
+  }) =>
+    ipcRenderer.invoke('catalog:save', datos),
 
+  cambiarEstadoCatalogo: (datos: {
+    productoId: number
+    activo: boolean
+  }) =>
+    ipcRenderer.invoke('catalog:set-active', datos),
+
+  eliminarCatalogo: (datos: {
+    productoId: number
+    codigoConfirmacion: string
+    autorizador: {
+      username: string
+      password: string
+    }
+  }) =>
+    ipcRenderer.invoke('catalog:delete', datos)
 }
 
 // ==========================================
@@ -145,11 +149,25 @@ guardarCatalogo: (datos: {
 
 if (process.contextIsolated) {
   try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-    contextBridge.exposeInMainWorld('posAPI', posAPI)
+    contextBridge.exposeInMainWorld(
+      'electron',
+      electronAPI
+    )
+
+    contextBridge.exposeInMainWorld(
+      'api',
+      api
+    )
+
+    contextBridge.exposeInMainWorld(
+      'posAPI',
+      posAPI
+    )
   } catch (error) {
-    console.error('Error al registrar Preload:', error)
+    console.error(
+      'Error al registrar Preload:',
+      error
+    )
   }
 } else {
   Object.assign(window, {
