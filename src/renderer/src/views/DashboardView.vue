@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
@@ -6,6 +5,7 @@ import type { UsuarioSesion } from '../types/session'
 import CambiarPerfilDialog from '../components/CambiarPerfilDialog.vue'
 import UsuariosView from './UsuariosView.vue'
 import ProductosView from './ProductosView.vue'
+import InventarioView from './InventarioView.vue'
 
 import {
   LayoutDashboard,
@@ -492,6 +492,10 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
             moduloActual === 'usuarios' &&
             esAdministrador
           "
+        />
+
+        <InventarioView
+          v-else-if="moduloActual === 'inventario'"
         />
 
         <template v-else>

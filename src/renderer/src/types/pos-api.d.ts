@@ -11,6 +11,13 @@ import type {
   ProductoCatalogo
 } from './catalogo'
 
+import type {
+  ProductoInventario,
+  MovimientoInventario,
+  AjustarInventarioInput,
+  ResultadoAjusteInventario
+} from './inventario'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -116,6 +123,16 @@ interface PosAPI {
     codigoConfirmacion: string
     autorizador: AutorizadorInput
   }): Promise<{ ok: boolean }>
+
+  listarInventario(): Promise<ProductoInventario[]>
+
+  listarMovimientosInventario(
+    productoId?: number
+  ): Promise<MovimientoInventario[]>
+
+  ajustarInventario(
+    datos: AjustarInventarioInput
+  ): Promise<ResultadoAjusteInventario>
 }
 
 declare global {

@@ -5,20 +5,14 @@ import { electronAPI } from '@electron-toolkit/preload'
 const api = {}
 
 const posAPI = {
-  // ========================================
-  // INFORMACIÓN GENERAL
-  // ========================================
-
+  // Información general
   obtenerInformacion: () =>
     ipcRenderer.invoke('app:get-info'),
 
   estadoBaseDatos: () =>
     ipcRenderer.invoke('db:status'),
 
-  // ========================================
-  // CONFIGURACIÓN INICIAL
-  // ========================================
-
+  // Configuración inicial
   requiereConfiguracionInicial: () =>
     ipcRenderer.invoke('auth:setup-status'),
 
@@ -30,10 +24,7 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('auth:create-first-admin', datos),
 
-  // ========================================
-  // AUTENTICACIÓN
-  // ========================================
-
+  // Autenticación
   iniciarSesion: (datos: {
     username: string
     password: string
@@ -52,10 +43,7 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('auth:change-role', datos),
 
-  // ========================================
-  // USUARIOS Y PERMISOS
-  // ========================================
-
+  // Usuarios y permisos
   listarUsuarios: () =>
     ipcRenderer.invoke('users:list'),
 
@@ -92,10 +80,7 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('users:set-active', datos),
 
-  // ========================================
-  // PRODUCTOS Y SERVICIOS
-  // ========================================
-
+  // Productos y servicios
   listarCatalogo: () =>
     ipcRenderer.invoke('catalog:list'),
 
@@ -140,12 +125,29 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('catalog:delete', datos)
-}
+    ipcRenderer.invoke('catalog:delete', datos),
 
-// ==========================================
-// EXPONER API A VUE
-// ==========================================
+  // Inventario y movimientos
+  listarInventario: () =>
+    ipcRenderer.invoke('inventory:list'),
+
+  listarMovimientosInventario: (
+    productoId?: number
+  ) =>
+    ipcRenderer.invoke('inventory:movements', productoId),
+
+  ajustarInventario: (datos: {
+    productoId: number
+    tipo: 'AJUSTE_ENTRADA' | 'AJUSTE_SALIDA'
+    cantidad: number
+    motivo: string
+    autorizador: {
+      username: string
+      password: string
+    }
+  }) =>
+    ipcRenderer.invoke('inventory:adjust', datos)
+}
 
 if (process.contextIsolated) {
   try {

@@ -1,3 +1,4 @@
+
 import {
   app,
   shell,
@@ -44,9 +45,10 @@ import {
   limpiarIntentosAccionesCatalogo
 } from './modules/productos/catalogo-acciones.service'
 
-// ==========================================
-// REGISTRO DE CANALES IPC
-// ==========================================
+import {
+  registrarIpcInventario,
+  limpiarSeguridadInventario
+} from './modules/inventario/inventario.service'
 
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
@@ -70,22 +72,21 @@ function registerIpcHandlers(): void {
     }
   )
 
-  // Inicio y cierre de sesión, perfil activo.
+  // Autenticación y perfiles
   registrarIpcSesiones()
 
-  // Administración de usuarios.
+  // Usuarios y permisos
   registrarIpcUsuarios()
 
-  // Catálogo: consultar, crear y editar.
+  // Productos y servicios
   registrarIpcProductos()
 
-  // Catálogo: activar, desactivar y eliminar.
+  // Activación, desactivación y eliminación del catálogo
   registrarIpcAccionesCatalogo()
-}
 
-// ==========================================
-// VENTANA PRINCIPAL
-// ==========================================
+  // Inventario, historial y ajustes
+  registrarIpcInventario()
+}
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -93,10 +94,8 @@ function createWindow(): void {
     height: 800,
     minWidth: 1050,
     minHeight: 650,
-
     show: false,
     autoHideMenuBar: true,
-
     backgroundColor: '#f5f7fb',
 
     ...(process.platform === 'linux'
@@ -118,7 +117,7 @@ function createWindow(): void {
     mainWindow.maximize()
     mainWindow.show()
 
-    // DEVTOOLS DESACTIVADAS
+    // DevTools desactivadas.
     // if (is.dev) {
     //   mainWindow.webContents.openDevTools({
     //     mode: 'detach'
@@ -150,6 +149,7 @@ function createWindow(): void {
   mainWindow.webContents.once('destroyed', () => {
     limpiarSesion(webContentsId)
     limpiarIntentosAccionesCatalogo(webContentsId)
+    limpiarSeguridadInventario(webContentsId)
   })
 
   if (
@@ -166,10 +166,6 @@ function createWindow(): void {
   }
 }
 
-// ==========================================
-// CICLO DE VIDA DE ELECTRON
-// ==========================================
-
 app.whenReady().then(() => {
   electronApp.setAppUserModelId(
     'com.papeleria.pos'
@@ -177,13 +173,10 @@ app.whenReady().then(() => {
 
   try {
     initializeDatabase()
-
-    console.log(
-      '[SQLite] Base de datos inicializada.'
-    )
+    console.log('[SQLite] Base de datos inicializada.')
   } catch (error) {
     console.error(
-      '[SQLite] No se pudo inicializar:',
+      '[SQLite] Error al inicializar:',
       error
     )
 
