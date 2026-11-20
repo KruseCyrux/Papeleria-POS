@@ -1,5 +1,6 @@
+
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   Plus,
   Search,
@@ -22,19 +23,15 @@ import type {
   Proveedor
 } from '../types/compras'
 
-const props = defineProps<{
-  puedeAdministrar: boolean
-}>()
-
 type Pestana = 'COMPRAS' | 'PROVEEDORES'
 
-interface LineaFormulario {
-  productoId: number
-  cantidadBase: number
-  costoTotalPesos: string
-}
+const props = defineProps<{
+  puedeAdministrar: boolean
+  seccionInicial: Pestana
+}>()
 
-const pestana = ref<Pestana>('COMPRAS')
+const pestana = ref<Pestana>(props.seccionInicial)
+
 const compras = ref<Compra[]>([])
 const proveedores = ref<Proveedor[]>([])
 const productos = ref<ProductoCompra[]>([])
@@ -58,8 +55,15 @@ const proveedorForm = ref<GuardarProveedorInput>({
   activo: true
 })
 
+interface LineaFormulario {
+  productoId: number
+  cantidadBase: number
+  costoTotalPesos: string
+}
+
 function fechaHoy(): string {
   const ahora = new Date()
+
   const partes = new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
     month: '2-digit',
@@ -75,6 +79,31 @@ function fechaHoy(): string {
 const proveedorId = ref(0)
 const fechaCompra = ref(fechaHoy())
 const lineas = ref<LineaFormulario[]>([])
+
+// ==========================================
+// NAVEGACIÓN ENTRE COMPRAS Y PROVEEDORES
+// ==========================================
+
+watch(
+  () => props.seccionInicial,
+  (nuevaSeccion) => {
+    pestana.value = nuevaSeccion
+    busqueda.value = ''
+    aviso.value = ''
+    error.value = ''
+  }
+)
+
+function cambiarPestana(valor: Pestana): void {
+  pestana.value = valor
+  busqueda.value = ''
+  aviso.value = ''
+  error.value = ''
+}
+
+// ==========================================
+// DATOS Y FILTROS
+// ==========================================
 
 const proveedoresActivos = computed(() =>
   proveedores.value.filter((p) => p.activo)
@@ -107,11 +136,15 @@ const proveedoresFiltrados = computed(() => {
 })
 
 const comprasBorrador = computed(() =>
-  compras.value.filter((c) => c.estado === 'BORRADOR').length
+  compras.value.filter(
+    (c) => c.estado === 'BORRADOR'
+  ).length
 )
 
 const comprasRecibidas = computed(() =>
-  compras.value.filter((c) => c.estado === 'RECIBIDA').length
+  compras.value.filter(
+    (c) => c.estado === 'RECIBIDA'
+  ).length
 )
 
 const totalRecibido = computed(() =>
@@ -153,26 +186,38 @@ function totalFormulario(): string {
   try {
     const total = lineas.value.reduce(
       (suma, linea) =>
-        suma + pesosACentavos(linea.costoTotalPesos),
-      0
+        suma + BigInt(pesosACentavos(linea.costoTotalPesos)),
+      0n
     )
-    return moneda(total)
+
+    if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+      return 'Importe fuera de rango'
+    }
+
+    return moneda(Number(total))
   } catch {
     return 'Revisar importes'
   }
 }
+
+// ==========================================
+// CONSULTAS
+// ==========================================
 
 async function cargar(): Promise<void> {
   cargando.value = true
   error.value = ''
 
   try {
-    const [listaCompras, listaProveedores, listaProductos] =
-      await Promise.all([
-        window.posAPI.listarCompras(),
-        window.posAPI.listarProveedores(),
-        window.posAPI.listarProductosCompra()
-      ])
+    const [
+      listaCompras,
+      listaProveedores,
+      listaProductos
+    ] = await Promise.all([
+      window.posAPI.listarCompras(),
+      window.posAPI.listarProveedores(),
+      window.posAPI.listarProductosCompra()
+    ])
 
     compras.value = listaCompras
     proveedores.value = listaProveedores
@@ -186,11 +231,9 @@ async function cargar(): Promise<void> {
   }
 }
 
-function cambiarPestana(valor: Pestana): void {
-  pestana.value = valor
-  busqueda.value = ''
-  aviso.value = ''
-}
+// ==========================================
+// PROVEEDORES
+// ==========================================
 
 function nuevoProveedor(): void {
   if (!props.puedeAdministrar) return
@@ -217,6 +260,12 @@ function editarProveedor(proveedor: Proveedor): void {
   mostrarProveedor.value = true
 }
 
+function cerrarProveedor(): void {
+  if (guardando.value) return
+  mostrarProveedor.value = false
+  errorFormulario.value = ''
+}
+
 async function guardarProveedor(): Promise<void> {
   if (guardando.value) return
 
@@ -229,6 +278,7 @@ async function guardarProveedor(): Promise<void> {
     })
 
     mostrarProveedor.value = false
+
     aviso.value = proveedorEditando.value
       ? 'Proveedor actualizado correctamente.'
       : 'Proveedor registrado correctamente.'
@@ -243,11 +293,16 @@ async function guardarProveedor(): Promise<void> {
   }
 }
 
+// ==========================================
+// COMPRAS
+// ==========================================
+
 function nuevaCompra(): void {
   if (!props.puedeAdministrar) return
 
   proveedorId.value = 0
   fechaCompra.value = fechaHoy()
+
   lineas.value = [{
     productoId: 0,
     cantidadBase: 1,
@@ -273,6 +328,12 @@ function eliminarLinea(indice: number): void {
   lineas.value.splice(indice, 1)
 }
 
+function cerrarCompra(): void {
+  if (guardando.value) return
+  mostrarCompra.value = false
+  errorFormulario.value = ''
+}
+
 async function guardarCompra(): Promise<void> {
   if (guardando.value) return
 
@@ -293,11 +354,12 @@ async function guardarCompra(): Promise<void> {
 
     guardando.value = true
 
-    const resultado = await window.posAPI.crearCompra(entrada)
+    const resultado = await window.posAPI.crearCompra(
+      entrada
+    )
 
     mostrarCompra.value = false
-    aviso.value =
-      `Compra ${resultado.folio} guardada en borrador.`
+    aviso.value = `Compra ${resultado.folio} guardada en borrador.`
 
     await cargar()
   } catch (err) {
@@ -325,7 +387,9 @@ async function recibir(compra: Compra): Promise<void> {
   error.value = ''
 
   try {
-    const resultado = await window.posAPI.recibirCompra(compra.id)
+    const resultado = await window.posAPI.recibirCompra(
+      compra.id
+    )
 
     aviso.value =
       `Compra recibida. Se registraron ${resultado.movimientos} movimientos de inventario.`
@@ -390,10 +454,21 @@ onMounted(cargar)
     <header class="page-heading">
       <div>
         <p class="eyebrow">ABASTECIMIENTO</p>
-        <h1>Proveedores y compras</h1>
+
+        <h1>
+          {{
+            pestana === 'COMPRAS'
+              ? 'Compras'
+              : 'Proveedores'
+          }}
+        </h1>
+
         <p>
-          Registra mercancía, controla proveedores y
-          actualiza costos y existencias al recibir compras.
+          {{
+            pestana === 'COMPRAS'
+              ? 'Registra mercancía y controla la recepción de compras.'
+              : 'Administra los datos y el estado de tus proveedores.'
+          }}
         </p>
       </div>
 
@@ -459,6 +534,7 @@ onMounted(cargar)
                 : 'Directorio de proveedores'
             }}
           </h2>
+
           <p>
             {{
               pestana === 'COMPRAS'
@@ -479,6 +555,7 @@ onMounted(cargar)
           "
         >
           <Plus :size="17" />
+
           {{
             pestana === 'COMPRAS'
               ? 'Nueva compra'
@@ -497,6 +574,7 @@ onMounted(cargar)
 
       <div class="search-box">
         <Search :size="17" />
+
         <input
           v-model="busqueda"
           type="search"
@@ -508,7 +586,11 @@ onMounted(cargar)
         />
       </div>
 
-      <div v-if="pestana === 'COMPRAS'" class="table-scroll">
+      <!-- TABLA DE COMPRAS -->
+      <div
+        v-if="pestana === 'COMPRAS'"
+        class="table-scroll"
+      >
         <table>
           <thead>
             <tr>
@@ -528,32 +610,45 @@ onMounted(cargar)
               v-for="compra in (cargando ? [] : comprasFiltradas)"
               :key="compra.id"
             >
-              <td class="folio">{{ compra.folio }}</td>
+              <td class="folio">
+                {{ compra.folio }}
+              </td>
+
               <td>
                 <strong>{{ compra.proveedorNombre }}</strong>
-                <small>Registró: {{ compra.usuarioNombre }}</small>
+                <small>
+                  Registró: {{ compra.usuarioNombre }}
+                </small>
               </td>
-              <td>{{ fechaVisible(compra.fechaCompra) }}</td>
+
+              <td>
+                {{ fechaVisible(compra.fechaCompra) }}
+              </td>
+
               <td>
                 <details>
                   <summary>
                     {{ compra.detalles.length }} producto(s)
                   </summary>
+
                   <div class="detail-list">
                     <p
                       v-for="linea in compra.detalles"
                       :key="linea.id"
                     >
-                      {{ linea.cantidadBase }} {{ linea.unidadBase }}
+                      {{ linea.cantidadBase }}
+                      {{ linea.unidadBase }}
                       · {{ linea.nombre }}
                       · {{ moneda(linea.costoTotalCentavos) }}
                     </p>
                   </div>
                 </details>
               </td>
+
               <td class="money">
                 {{ moneda(compra.totalCentavos) }}
               </td>
+
               <td>
                 <span
                   class="status"
@@ -562,7 +657,11 @@ onMounted(cargar)
                   {{ compra.estado }}
                 </span>
               </td>
-              <td>{{ fechaVisible(compra.fechaRecepcion) }}</td>
+
+              <td>
+                {{ fechaVisible(compra.fechaRecepcion) }}
+              </td>
+
               <td v-if="puedeAdministrar">
                 <div
                   v-if="compra.estado === 'BORRADOR'"
@@ -577,6 +676,7 @@ onMounted(cargar)
                     <PackageCheck :size="15" />
                     Recibir
                   </button>
+
                   <button
                     type="button"
                     class="void-btn"
@@ -587,11 +687,14 @@ onMounted(cargar)
                     Anular
                   </button>
                 </div>
+
                 <span v-else class="muted">—</span>
               </td>
             </tr>
 
-            <tr v-if="!cargando && !comprasFiltradas.length">
+            <tr
+              v-if="!cargando && !comprasFiltradas.length"
+            >
               <td
                 :colspan="puedeAdministrar ? 8 : 7"
                 class="empty"
@@ -603,6 +706,7 @@ onMounted(cargar)
         </table>
       </div>
 
+      <!-- TABLA DE PROVEEDORES -->
       <div v-else class="table-scroll">
         <table>
           <thead>
@@ -615,23 +719,45 @@ onMounted(cargar)
               <th v-if="puedeAdministrar">Acciones</th>
             </tr>
           </thead>
+
           <tbody>
             <tr
               v-for="proveedor in (cargando ? [] : proveedoresFiltrados)"
               :key="proveedor.id"
             >
-              <td><strong>{{ proveedor.nombre }}</strong></td>
-              <td>{{ proveedor.telefono || '—' }}</td>
-              <td>{{ proveedor.correo || '—' }}</td>
-              <td>{{ proveedor.direccion || '—' }}</td>
+              <td>
+                <strong>{{ proveedor.nombre }}</strong>
+              </td>
+
+              <td>
+                {{ proveedor.telefono || '—' }}
+              </td>
+
+              <td>
+                {{ proveedor.correo || '—' }}
+              </td>
+
+              <td>
+                {{ proveedor.direccion || '—' }}
+              </td>
+
               <td>
                 <span
                   class="status"
-                  :class="proveedor.activo ? 'recibida' : 'anulada'"
+                  :class="
+                    proveedor.activo
+                      ? 'recibida'
+                      : 'anulada'
+                  "
                 >
-                  {{ proveedor.activo ? 'Activo' : 'Inactivo' }}
+                  {{
+                    proveedor.activo
+                      ? 'Activo'
+                      : 'Inactivo'
+                  }}
                 </span>
               </td>
+
               <td v-if="puedeAdministrar">
                 <button
                   type="button"
@@ -644,7 +770,9 @@ onMounted(cargar)
               </td>
             </tr>
 
-            <tr v-if="!cargando && !proveedoresFiltrados.length">
+            <tr
+              v-if="!cargando && !proveedoresFiltrados.length"
+            >
               <td
                 :colspan="puedeAdministrar ? 6 : 5"
                 class="empty"
@@ -661,23 +789,30 @@ onMounted(cargar)
     <div
       v-if="mostrarProveedor"
       class="overlay"
-      @click.self="!guardando && (mostrarProveedor = false)"
+      @click.self="cerrarProveedor"
     >
-      <section class="modal provider-modal">
+      <section
+        class="modal provider-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="proveedor-titulo"
+      >
         <header class="modal-heading">
           <div>
             <p class="eyebrow">PROVEEDORES</p>
-            <h2>
+
+            <h2 id="proveedor-titulo">
               {{ proveedorEditando ? 'Editar' : 'Nuevo' }}
               proveedor
             </h2>
           </div>
+
           <button
             class="close-btn"
             type="button"
             :disabled="guardando"
             aria-label="Cerrar"
-            @click="mostrarProveedor = false"
+            @click="cerrarProveedor"
           >
             <X :size="19" />
           </button>
@@ -687,6 +822,7 @@ onMounted(cargar)
           <div class="form-grid">
             <label>
               Nombre del proveedor
+
               <input
                 v-model.trim="proveedorForm.nombre"
                 maxlength="150"
@@ -696,6 +832,7 @@ onMounted(cargar)
 
             <label>
               Teléfono
+
               <input
                 v-model.trim="proveedorForm.telefono"
                 maxlength="40"
@@ -704,6 +841,7 @@ onMounted(cargar)
 
             <label>
               Correo electrónico
+
               <input
                 v-model.trim="proveedorForm.correo"
                 type="email"
@@ -713,6 +851,7 @@ onMounted(cargar)
 
             <label>
               Estado
+
               <select v-model="proveedorForm.activo">
                 <option :value="true">Activo</option>
                 <option :value="false">Inactivo</option>
@@ -721,6 +860,7 @@ onMounted(cargar)
 
             <label class="full">
               Dirección
+
               <textarea
                 v-model.trim="proveedorForm.direccion"
                 rows="3"
@@ -729,7 +869,11 @@ onMounted(cargar)
             </label>
           </div>
 
-          <p v-if="errorFormulario" class="error">
+          <p
+            v-if="errorFormulario"
+            class="error"
+            role="alert"
+          >
             {{ errorFormulario }}
           </p>
 
@@ -738,17 +882,22 @@ onMounted(cargar)
               type="button"
               class="secondary-btn"
               :disabled="guardando"
-              @click="mostrarProveedor = false"
+              @click="cerrarProveedor"
             >
               Cancelar
             </button>
+
             <button
               type="submit"
               class="primary-btn"
               :disabled="guardando"
             >
               <Save :size="16" />
-              Guardar proveedor
+              {{
+                guardando
+                  ? 'Guardando...'
+                  : 'Guardar proveedor'
+              }}
             </button>
           </footer>
         </form>
@@ -759,21 +908,31 @@ onMounted(cargar)
     <div
       v-if="mostrarCompra"
       class="overlay"
-      @click.self="!guardando && (mostrarCompra = false)"
+      @click.self="cerrarCompra"
     >
-      <section class="modal purchase-modal">
+      <section
+        class="modal purchase-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="compra-titulo"
+      >
         <header class="modal-heading">
           <div>
             <p class="eyebrow">ABASTECIMIENTO</p>
-            <h2>Registrar compra</h2>
-            <p>La compra se guardará como borrador.</p>
+            <h2 id="compra-titulo">
+              Registrar compra
+            </h2>
+            <p>
+              La compra se guardará como borrador.
+            </p>
           </div>
+
           <button
             type="button"
             class="close-btn"
             :disabled="guardando"
             aria-label="Cerrar"
-            @click="mostrarCompra = false"
+            @click="cerrarCompra"
           >
             <X :size="19" />
           </button>
@@ -783,6 +942,7 @@ onMounted(cargar)
           <div class="form-grid">
             <label>
               Proveedor
+
               <select
                 v-model.number="proveedorId"
                 required
@@ -790,6 +950,7 @@ onMounted(cargar)
                 <option :value="0" disabled>
                   Selecciona proveedor
                 </option>
+
                 <option
                   v-for="proveedor in proveedoresActivos"
                   :key="proveedor.id"
@@ -802,6 +963,7 @@ onMounted(cargar)
 
             <label>
               Fecha de compra
+
               <input
                 v-model="fechaCompra"
                 type="date"
@@ -812,9 +974,11 @@ onMounted(cargar)
 
           <div class="section-heading">
             <h3>Productos comprados</h3>
+
             <button
               type="button"
               class="secondary-btn"
+              :disabled="lineas.length >= 100"
               @click="agregarLinea"
             >
               <Plus :size="15" />
@@ -829,6 +993,7 @@ onMounted(cargar)
           >
             <label>
               Producto
+
               <select
                 v-model.number="linea.productoId"
                 required
@@ -836,12 +1001,14 @@ onMounted(cargar)
                 <option :value="0" disabled>
                   Selecciona producto
                 </option>
+
                 <option
                   v-for="producto in productosActivos"
                   :key="producto.id"
                   :value="producto.id"
                 >
-                  {{ producto.codigo }} — {{ producto.nombre }}
+                  {{ producto.codigo }}
+                  — {{ producto.nombre }}
                   ({{ producto.unidadBase }})
                 </option>
               </select>
@@ -849,6 +1016,7 @@ onMounted(cargar)
 
             <label>
               Cantidad base
+
               <input
                 v-model.number="linea.cantidadBase"
                 type="number"
@@ -860,6 +1028,7 @@ onMounted(cargar)
 
             <label>
               Costo total (MXN)
+
               <input
                 v-model="linea.costoTotalPesos"
                 type="text"
@@ -886,12 +1055,17 @@ onMounted(cargar)
           </div>
 
           <p class="hint">
-            Introduce el costo total por renglón, no el costo unitario.
-            El sistema calculará el costo unitario y el promedio
-            ponderado cuando recibas la compra.
+            Introduce el costo total por renglón,
+            no el costo unitario. El sistema calculará
+            el costo unitario y el promedio ponderado
+            cuando recibas la compra.
           </p>
 
-          <p v-if="errorFormulario" class="error">
+          <p
+            v-if="errorFormulario"
+            class="error"
+            role="alert"
+          >
             {{ errorFormulario }}
           </p>
 
@@ -900,17 +1074,23 @@ onMounted(cargar)
               type="button"
               class="secondary-btn"
               :disabled="guardando"
-              @click="mostrarCompra = false"
+              @click="cerrarCompra"
             >
               Cancelar
             </button>
+
             <button
               type="submit"
               class="primary-btn"
               :disabled="guardando"
             >
               <Save :size="16" />
-              {{ guardando ? 'Guardando...' : 'Guardar borrador' }}
+
+              {{
+                guardando
+                  ? 'Guardando...'
+                  : 'Guardar borrador'
+              }}
             </button>
           </footer>
         </form>
@@ -926,8 +1106,16 @@ onMounted(cargar)
   color: #223650;
   font-family: Inter, system-ui, sans-serif;
 
-  * { box-sizing: border-box; }
-  button, input, select, textarea { font: inherit; }
+  * {
+    box-sizing: border-box;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
 }
 
 .page-heading,
@@ -1011,10 +1199,23 @@ onMounted(cargar)
   border-radius: 13px;
   background: white;
 
-  svg { color: #3676b7; }
-  span { color: #75859a; font-size: 12px; }
-  strong { font-size: 26px; }
-  small { color: #7c8fa4; font-size: 11px; }
+  svg {
+    color: #3676b7;
+  }
+
+  span {
+    color: #75859a;
+    font-size: 12px;
+  }
+
+  strong {
+    font-size: 26px;
+  }
+
+  small {
+    color: #7c8fa4;
+    font-size: 11px;
+  }
 }
 
 .panel {
@@ -1054,8 +1255,16 @@ onMounted(cargar)
 .panel-heading {
   margin-bottom: 20px;
 
-  h2 { margin: 0 0 6px; font-size: 17px; }
-  p { margin: 0; color: #8593a5; font-size: 12px; }
+  h2 {
+    margin: 0 0 6px;
+    font-size: 17px;
+  }
+
+  p {
+    margin: 0;
+    color: #8593a5;
+    font-size: 12px;
+  }
 }
 
 .search-box {
@@ -1092,7 +1301,8 @@ table {
   text-align: left;
 }
 
-th, td {
+th,
+td {
   padding: 15px 12px;
   border-bottom: 1px solid #edf1f6;
   font-size: 12px;
@@ -1106,8 +1316,15 @@ th {
 }
 
 td {
-  strong, small { display: block; }
-  small { margin-top: 5px; color: #8b9bad; }
+  strong,
+  small {
+    display: block;
+  }
+
+  small {
+    margin-top: 5px;
+    color: #8b9bad;
+  }
 }
 
 .folio {
@@ -1115,7 +1332,10 @@ td {
   font-weight: 750;
 }
 
-.money { font-weight: 750; white-space: nowrap; }
+.money {
+  font-weight: 750;
+  white-space: nowrap;
+}
 
 .status {
   display: inline-flex;
@@ -1159,9 +1379,18 @@ td {
   white-space: nowrap;
 }
 
-.receive-btn, .edit-btn { color: #2b70a5; }
-.void-btn { color: #a8514f; }
-.muted { color: #98a5b6; }
+.receive-btn,
+.edit-btn {
+  color: #2b70a5;
+}
+
+.void-btn {
+  color: #a8514f;
+}
+
+.muted {
+  color: #98a5b6;
+}
 
 .detail-list {
   min-width: 230px;
@@ -1180,15 +1409,23 @@ td {
   color: #8b99ab;
 }
 
-.success, .error {
+.success,
+.error {
   padding: 13px 15px;
   margin: 0 0 18px;
   border-radius: 9px;
   font-size: 12px;
 }
 
-.success { background: #e7f7ed; color: #267548; }
-.error { background: #fff0f0; color: #ad4140; }
+.success {
+  background: #e7f7ed;
+  color: #267548;
+}
+
+.error {
+  background: #fff0f0;
+  color: #ad4140;
+}
 
 .overlay {
   position: fixed;
@@ -1212,10 +1449,16 @@ td {
   box-shadow: 0 28px 80px rgba(10, 25, 45, 0.26);
 }
 
-.purchase-modal { width: min(100%, 980px); }
+.purchase-modal {
+  width: min(100%, 980px);
+}
 
 .modal-heading {
-  h2 { margin: 0; font-size: 23px; }
+  h2 {
+    margin: 0;
+    font-size: 23px;
+  }
+
   p:last-child {
     margin: 7px 0 0;
     color: #8292a6;
@@ -1240,7 +1483,9 @@ td {
   gap: 16px;
   margin-top: 25px;
 
-  .full { grid-column: 1 / -1; }
+  .full {
+    grid-column: 1 / -1;
+  }
 }
 
 label {
@@ -1275,7 +1520,10 @@ label textarea {
 .section-heading {
   margin-top: 27px;
 
-  h3 { margin: 0; font-size: 14px; }
+  h3 {
+    margin: 0;
+    font-size: 14px;
+  }
 }
 
 .purchase-line {
@@ -1302,7 +1550,9 @@ label textarea {
   color: #b2524f;
   cursor: pointer;
 
-  &:disabled { opacity: 0.3; }
+  &:disabled {
+    opacity: 0.3;
+  }
 }
 
 .purchase-total {
@@ -1315,8 +1565,15 @@ label textarea {
   border-radius: 10px;
   background: #eff5fc;
 
-  span { color: #64809b; font-size: 12px; }
-  strong { color: #235d98; font-size: 22px; }
+  span {
+    color: #64809b;
+    font-size: 12px;
+  }
+
+  strong {
+    color: #235d98;
+    font-size: 22px;
+  }
 }
 
 .hint {

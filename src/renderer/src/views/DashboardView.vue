@@ -498,13 +498,18 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
         <InventarioView
           v-else-if="moduloActual === 'inventario'"
         />
-
+        
         <ComprasView
           v-else-if="
             moduloActual === 'compras' ||
             moduloActual === 'proveedores'
           "
           :puede-administrar="esAdministrador"
+          :seccion-inicial="
+            moduloActual === 'proveedores'
+              ? 'PROVEEDORES'
+              : 'COMPRAS'
+          "
         />
 
         <template v-else>
