@@ -7,6 +7,7 @@ import UsuariosView from './UsuariosView.vue'
 import ProductosView from './ProductosView.vue'
 import InventarioView from './InventarioView.vue'
 import ComprasView from './ComprasView.vue'
+import VentasCajaView from './VentasCajaView.vue'
 
 import {
   LayoutDashboard,
@@ -483,16 +484,21 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
           </div>
         </template>
 
+         <VentasCajaView
+          v-else-if="
+            moduloActual === 'ventas' ||
+            moduloActual === 'caja'
+          "
+          :seccion-inicial="
+            moduloActual === 'caja'
+              ? 'CAJA'
+              : 'VENTAS'
+          "
+        />
+
         <ProductosView
           v-else-if="moduloActual === 'productos'"
           :puede-administrar="esAdministrador"
-        />
-
-        <UsuariosView
-          v-else-if="
-            moduloActual === 'usuarios' &&
-            esAdministrador
-          "
         />
 
         <InventarioView
@@ -509,6 +515,13 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
             moduloActual === 'proveedores'
               ? 'PROVEEDORES'
               : 'COMPRAS'
+          "
+        />
+
+        <UsuariosView
+          v-else-if="
+            moduloActual === 'usuarios' &&
+            esAdministrador
           "
         />
 

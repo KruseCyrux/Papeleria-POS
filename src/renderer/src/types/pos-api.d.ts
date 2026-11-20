@@ -27,6 +27,15 @@ import type {
   ResultadoRecepcionCompra
 } from './compras'
 
+import type {
+  PresentacionVenta,
+  ConfirmarVentaInput,
+  ResultadoVenta,
+  SesionCaja,
+  ResultadoCierreCaja,
+  ResumenVenta
+} from './ventas-caja'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -167,6 +176,24 @@ interface PosAPI {
   anularBorradorCompra(
     compraId: number
   ): Promise<{ ok: true }>
+
+  obtenerCajaActual(): Promise<SesionCaja | null>
+
+  abrirCaja(
+    fondoInicialCentavos: number
+  ): Promise<{ id: number }>
+
+cerrarCaja(
+  efectivoContadoCentavos: number
+): Promise<ResultadoCierreCaja>
+
+listarPresentacionesVenta(): Promise<PresentacionVenta[]>
+
+confirmarVenta(
+  datos: ConfirmarVentaInput
+): Promise<ResultadoVenta>
+
+listarVentasRecientes(): Promise<ResumenVenta[]>
 }
 
 declare global {

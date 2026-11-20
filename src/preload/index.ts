@@ -4,15 +4,25 @@ import { electronAPI } from '@electron-toolkit/preload'
 
 const api = {}
 
+// ==========================================
+// API PRINCIPAL DEL PUNTO DE VENTA
+// ==========================================
+
 const posAPI = {
-  // Información general
+  // ========================================
+  // INFORMACIÓN GENERAL
+  // ========================================
+
   obtenerInformacion: () =>
     ipcRenderer.invoke('app:get-info'),
 
   estadoBaseDatos: () =>
     ipcRenderer.invoke('db:status'),
 
-  // Configuración inicial
+  // ========================================
+  // CONFIGURACIÓN INICIAL
+  // ========================================
+
   requiereConfiguracionInicial: () =>
     ipcRenderer.invoke('auth:setup-status'),
 
@@ -24,7 +34,10 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('auth:create-first-admin', datos),
 
-  // Autenticación
+  // ========================================
+  // AUTENTICACIÓN Y SESIONES
+  // ========================================
+
   iniciarSesion: (datos: {
     username: string
     password: string
@@ -43,7 +56,10 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('auth:change-role', datos),
 
-  // Usuarios
+  // ========================================
+  // USUARIOS Y PERMISOS
+  // ========================================
+
   listarUsuarios: () =>
     ipcRenderer.invoke('users:list'),
 
@@ -80,7 +96,10 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('users:set-active', datos),
 
-  // Catálogo
+  // ========================================
+  // PRODUCTOS Y SERVICIOS
+  // ========================================
+
   listarCatalogo: () =>
     ipcRenderer.invoke('catalog:list'),
 
@@ -127,14 +146,20 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('catalog:delete', datos),
 
-  // Inventario
+  // ========================================
+  // INVENTARIO Y MOVIMIENTOS
+  // ========================================
+
   listarInventario: () =>
     ipcRenderer.invoke('inventory:list'),
 
   listarMovimientosInventario: (
     productoId?: number
   ) =>
-    ipcRenderer.invoke('inventory:movements', productoId),
+    ipcRenderer.invoke(
+      'inventory:movements',
+      productoId
+    ),
 
   ajustarInventario: (datos: {
     productoId: number
@@ -148,7 +173,10 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('inventory:adjust', datos),
 
-  // Proveedores y compras
+  // ========================================
+  // PROVEEDORES Y COMPRAS
+  // ========================================
+
   listarProveedores: () =>
     ipcRenderer.invoke('suppliers:list'),
 
@@ -180,11 +208,65 @@ const posAPI = {
     ipcRenderer.invoke('purchases:create', datos),
 
   recibirCompra: (compraId: number) =>
-    ipcRenderer.invoke('purchases:receive', compraId),
+    ipcRenderer.invoke(
+      'purchases:receive',
+      compraId
+    ),
 
   anularBorradorCompra: (compraId: number) =>
-    ipcRenderer.invoke('purchases:void-draft', compraId)
+    ipcRenderer.invoke(
+      'purchases:void-draft',
+      compraId
+    ),
+
+  // ========================================
+  // VENTAS Y CAJA
+  // ========================================
+
+  // Consultar jornada de caja activa
+  obtenerCajaActual: () =>
+    ipcRenderer.invoke('cash:current'),
+
+  // Abrir jornada de caja
+  abrirCaja: (fondoInicialCentavos: number) =>
+    ipcRenderer.invoke(
+      'cash:open',
+      fondoInicialCentavos
+    ),
+
+  // Cerrar jornada de caja y registrar arqueo
+  cerrarCaja: (efectivoContadoCentavos: number) =>
+    ipcRenderer.invoke(
+      'cash:close',
+      efectivoContadoCentavos
+    ),
+
+  // Consultar presentaciones disponibles para venta
+  listarPresentacionesVenta: () =>
+    ipcRenderer.invoke('sales:catalog'),
+
+  // Confirmar una venta y registrar el pago
+  confirmarVenta: (datos: {
+    detalles: Array<{
+      presentacionId: number
+      cantidad: number
+    }>
+    metodo: 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'
+    recibidoCentavos?: number
+  }) =>
+    ipcRenderer.invoke(
+      'sales:confirm',
+      datos
+    ),
+
+  // Consultar ventas recientes
+  listarVentasRecientes: () =>
+    ipcRenderer.invoke('sales:recent')
 }
+
+// ==========================================
+// EXPONER API AL RENDERER DE VUE
+// ==========================================
 
 if (process.contextIsolated) {
   try {

@@ -54,6 +54,10 @@ import {
   registrarIpcCompras
 } from './modules/compras/compras.service'
 
+import {
+  registrarIpcVentasCaja
+} from './modules/ventas-caja/ventas-caja.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -93,6 +97,9 @@ function registerIpcHandlers(): void {
 
   // Proveedores y compras
   registrarIpcCompras()
+
+  // Ventas, cobros y jornadas de caja
+  registrarIpcVentasCaja()
 }
 
 function createWindow(): void {
