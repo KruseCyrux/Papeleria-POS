@@ -485,17 +485,18 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
         </template>
 
          <VentasCajaView
-          v-else-if="
-            moduloActual === 'ventas' ||
-            moduloActual === 'caja'
-          "
-          :seccion-inicial="
-            moduloActual === 'caja'
-              ? 'CAJA'
-              : 'VENTAS'
-          "
-        />
-
+           v-else-if="
+             moduloActual === 'ventas' ||
+             moduloActual === 'caja'
+           "
+           :seccion-inicial="
+             moduloActual === 'caja'
+               ? 'CAJA'
+               : 'VENTAS'
+           "
+           :puede-administrar="esAdministrador"
+         />
+        
         <ProductosView
           v-else-if="moduloActual === 'productos'"
           :puede-administrar="esAdministrador"

@@ -1,4 +1,3 @@
-
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
@@ -32,7 +31,10 @@ const posAPI = {
     username: string
     password: string
   }) =>
-    ipcRenderer.invoke('auth:create-first-admin', datos),
+    ipcRenderer.invoke(
+      'auth:create-first-admin',
+      datos
+    ),
 
   // ========================================
   // AUTENTICACIÓN Y SESIONES
@@ -84,7 +86,10 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('users:update-roles', datos),
+    ipcRenderer.invoke(
+      'users:update-roles',
+      datos
+    ),
 
   cambiarEstadoUsuario: (datos: {
     usuarioId: number
@@ -94,7 +99,10 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('users:set-active', datos),
+    ipcRenderer.invoke(
+      'users:set-active',
+      datos
+    ),
 
   // ========================================
   // PRODUCTOS Y SERVICIOS
@@ -134,7 +142,10 @@ const posAPI = {
     productoId: number
     activo: boolean
   }) =>
-    ipcRenderer.invoke('catalog:set-active', datos),
+    ipcRenderer.invoke(
+      'catalog:set-active',
+      datos
+    ),
 
   eliminarCatalogo: (datos: {
     productoId: number
@@ -171,7 +182,10 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('inventory:adjust', datos),
+    ipcRenderer.invoke(
+      'inventory:adjust',
+      datos
+    ),
 
   // ========================================
   // PROVEEDORES Y COMPRAS
@@ -188,7 +202,10 @@ const posAPI = {
     direccion: string
     activo: boolean
   }) =>
-    ipcRenderer.invoke('suppliers:save', datos),
+    ipcRenderer.invoke(
+      'suppliers:save',
+      datos
+    ),
 
   listarProductosCompra: () =>
     ipcRenderer.invoke('purchases:products'),
@@ -205,7 +222,10 @@ const posAPI = {
       costoTotalCentavos: number
     }>
   }) =>
-    ipcRenderer.invoke('purchases:create', datos),
+    ipcRenderer.invoke(
+      'purchases:create',
+      datos
+    ),
 
   recibirCompra: (compraId: number) =>
     ipcRenderer.invoke(
@@ -223,29 +243,24 @@ const posAPI = {
   // VENTAS Y CAJA
   // ========================================
 
-  // Consultar jornada de caja activa
   obtenerCajaActual: () =>
     ipcRenderer.invoke('cash:current'),
 
-  // Abrir jornada de caja
   abrirCaja: (fondoInicialCentavos: number) =>
     ipcRenderer.invoke(
       'cash:open',
       fondoInicialCentavos
     ),
 
-  // Cerrar jornada de caja y registrar arqueo
   cerrarCaja: (efectivoContadoCentavos: number) =>
     ipcRenderer.invoke(
       'cash:close',
       efectivoContadoCentavos
     ),
 
-  // Consultar presentaciones disponibles para venta
   listarPresentacionesVenta: () =>
     ipcRenderer.invoke('sales:catalog'),
 
-  // Confirmar una venta y registrar el pago
   confirmarVenta: (datos: {
     detalles: Array<{
       presentacionId: number
@@ -259,9 +274,49 @@ const posAPI = {
       datos
     ),
 
-  // Consultar ventas recientes
   listarVentasRecientes: () =>
-    ipcRenderer.invoke('sales:recent')
+    ipcRenderer.invoke('sales:recent'),
+
+  // ========================================
+  // CONTROL DE CAJA Y REPORTES
+  // ========================================
+
+  registrarMovimientoCaja: (datos: {
+    tipo: 'APORTACION' | 'RETIRO'
+    importeCentavos: number
+    motivo: string
+  }) =>
+    ipcRenderer.invoke(
+      'cash-control:movement',
+      datos
+    ),
+
+  jornadasControlCaja: (periodo: {
+    desde: string
+    hasta: string
+  }) =>
+    ipcRenderer.invoke(
+      'cash-control:shifts',
+      periodo
+    ),
+
+  movimientosControlCaja: (periodo: {
+    desde: string
+    hasta: string
+  }) =>
+    ipcRenderer.invoke(
+      'cash-control:movements',
+      periodo
+    ),
+
+  reporteControlCaja: (periodo: {
+    desde: string
+    hasta: string
+  }) =>
+    ipcRenderer.invoke(
+      'cash-control:report',
+      periodo
+    )
 }
 
 // ==========================================

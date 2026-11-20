@@ -1,5 +1,7 @@
+
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+
 import {
   ShoppingCart,
   Wallet,
@@ -18,6 +20,8 @@ import {
   ReceiptText
 } from 'lucide-vue-next'
 
+import ControlCajaPanel from '../components/ControlCajaPanel.vue'
+
 import type {
   ConfirmarVentaInput,
   MetodoPago,
@@ -28,6 +32,10 @@ import type {
   SesionCaja
 } from '../types/ventas-caja'
 
+// ==========================================
+// TIPOS Y PROPIEDADES
+// ==========================================
+
 type Seccion = 'VENTAS' | 'CAJA'
 
 interface LineaCarrito {
@@ -37,15 +45,22 @@ interface LineaCarrito {
 
 const props = defineProps<{
   seccionInicial: Seccion
+  puedeAdministrar: boolean
 }>()
 
+// ==========================================
+// ESTADOS GENERALES
+// ==========================================
+
 const seccion = ref<Seccion>(props.seccionInicial)
+
 const catalogo = ref<PresentacionVenta[]>([])
 const caja = ref<SesionCaja | null>(null)
 const ventas = ref<ResumenVenta[]>([])
 
 const carrito = ref<LineaCarrito[]>([])
 const busqueda = ref('')
+
 const metodoPago = ref<MetodoPago>('EFECTIVO')
 const recibidoPesos = ref('')
 
@@ -54,32 +69,50 @@ const efectivoContadoPesos = ref('0.00')
 
 const cargando = ref(false)
 const procesando = ref(false)
+
 const error = ref('')
 const aviso = ref('')
 
 const mostrarConfirmacion = ref(false)
+
 const resultadoVenta = ref<ResultadoVenta | null>(null)
 const resultadoCierre = ref<ResultadoCierreCaja | null>(null)
 
+// ==========================================
+// NAVEGACIÓN DESDE EL SIDEBAR
+// ==========================================
+
 watch(
   () => props.seccionInicial,
-  (nueva) => {
-    seccion.value = nueva
+  (nuevaSeccion) => {
+    seccion.value = nuevaSeccion
     error.value = ''
     aviso.value = ''
   }
 )
 
+function cambiarSeccion(nueva: Seccion): void {
+  seccion.value = nueva
+  error.value = ''
+  aviso.value = ''
+}
+
+// ==========================================
+// CATÁLOGO Y CARRITO
+// ==========================================
+
 const catalogoFiltrado = computed(() => {
   const texto = busqueda.value.trim().toLowerCase()
 
-  if (!texto) return catalogo.value
+  if (!texto) {
+    return catalogo.value
+  }
 
-  return catalogo.value.filter((p) =>
-    p.codigo.toLowerCase().includes(texto) ||
-    p.nombreProducto.toLowerCase().includes(texto) ||
-    p.nombrePresentacion.toLowerCase().includes(texto) ||
-    p.codigoBarras.toLowerCase().includes(texto)
+  return catalogo.value.filter((presentacion) =>
+    presentacion.codigo.toLowerCase().includes(texto) ||
+    presentacion.nombreProducto.toLowerCase().includes(texto) ||
+    presentacion.nombrePresentacion.toLowerCase().includes(texto) ||
+    presentacion.codigoBarras.toLowerCase().includes(texto)
   )
 })
 
@@ -92,36 +125,16 @@ const totalCentavos = computed(() => {
   )
 })
 
-const cantidadArticulos = computed(() =>
-  carrito.value.reduce(
+const cantidadArticulos = computed(() => {
+  return carrito.value.reduce(
     (total, linea) => total + linea.cantidad,
     0
   )
-)
-
-const recibidoCentavos = computed(() => {
-  try {
-    return convertirCentavos(recibidoPesos.value || '0')
-  } catch {
-    return 0
-  }
 })
 
-const cambioCentavos = computed(() =>
-  Math.max(0, recibidoCentavos.value - totalCentavos.value)
-)
-
-const cobroValido = computed(() =>
-  Boolean(caja.value) &&
-  carrito.value.length > 0 &&
-  totalCentavos.value > 0 &&
-  Number.isSafeInteger(totalCentavos.value) &&
-  (
-    metodoPago.value !== 'EFECTIVO' ||
-    recibidoCentavos.value >= totalCentavos.value
-  ) &&
-  !procesando.value
-)
+// ==========================================
+// UTILIDADES MONETARIAS
+// ==========================================
 
 function moneda(centavos: number): string {
   return new Intl.NumberFormat('es-MX', {
@@ -152,6 +165,51 @@ function convertirCentavos(valor: string): number {
   return Number(resultado)
 }
 
+const recibidoCentavos = computed(() => {
+  try {
+    return convertirCentavos(recibidoPesos.value || '0')
+  } catch {
+    return 0
+  }
+})
+
+const efectivoValido = computed(() => {
+  if (metodoPago.value !== 'EFECTIVO') {
+    return true
+  }
+
+  try {
+    return (
+      convertirCentavos(recibidoPesos.value) >=
+      totalCentavos.value
+    )
+  } catch {
+    return false
+  }
+})
+
+const cambioCentavos = computed(() => {
+  return Math.max(
+    0,
+    recibidoCentavos.value - totalCentavos.value
+  )
+})
+
+const cobroValido = computed(() => {
+  return (
+    Boolean(caja.value) &&
+    carrito.value.length > 0 &&
+    totalCentavos.value > 0 &&
+    Number.isSafeInteger(totalCentavos.value) &&
+    efectivoValido.value &&
+    !procesando.value
+  )
+})
+
+// ==========================================
+// CONSULTAS A ELECTRON
+// ==========================================
+
 async function cargar(): Promise<void> {
   cargando.value = true
   error.value = ''
@@ -171,19 +229,32 @@ async function cargar(): Promise<void> {
     catalogo.value = catalogoActual
     ventas.value = ventasRecientes
 
-    // Actualiza los precios visibles de los artículos
-    // ya agregados al carrito.
+    // Actualizar precios y presentaciones disponibles
+    // sin perder los artículos del carrito.
     carrito.value = carrito.value
       .map((linea) => {
         const actual = catalogoActual.find(
-          (p) => p.id === linea.presentacion.id
+          (presentacion) =>
+            presentacion.id === linea.presentacion.id
         )
 
         return actual
-          ? { ...linea, presentacion: actual }
+          ? {
+              ...linea,
+              presentacion: actual
+            }
           : null
       })
-      .filter((linea): linea is LineaCarrito => linea !== null)
+      .filter(
+        (linea): linea is LineaCarrito =>
+          linea !== null
+      )
+
+    // Si ya no existe caja abierta, no conservar
+    // un carrito que no puede cobrarse.
+    if (!cajaActual) {
+      carrito.value = []
+    }
   } catch (err) {
     error.value = err instanceof Error
       ? err.message
@@ -193,13 +264,13 @@ async function cargar(): Promise<void> {
   }
 }
 
-function cambiarSeccion(nueva: Seccion): void {
-  seccion.value = nueva
-  error.value = ''
-  aviso.value = ''
-}
+// ==========================================
+// MANEJO DEL CARRITO
+// ==========================================
 
-function agregar(presentacion: PresentacionVenta): void {
+function agregar(
+  presentacion: PresentacionVenta
+): void {
   if (!caja.value) {
     error.value = 'Debes abrir la caja antes de vender.'
     return
@@ -213,7 +284,10 @@ function agregar(presentacion: PresentacionVenta): void {
   )
 
   if (existente) {
-    if (existente.cantidad >= 999999) return
+    if (existente.cantidad >= 999999) {
+      return
+    }
+
     existente.cantidad += 1
   } else {
     carrito.value.push({
@@ -225,14 +299,21 @@ function agregar(presentacion: PresentacionVenta): void {
 
 function aumentar(indice: number): void {
   const linea = carrito.value[indice]
-  if (linea && linea.cantidad < 999999) {
+
+  if (
+    linea &&
+    linea.cantidad < 999999
+  ) {
     linea.cantidad += 1
   }
 }
 
 function disminuir(indice: number): void {
   const linea = carrito.value[indice]
-  if (!linea) return
+
+  if (!linea) {
+    return
+  }
 
   if (linea.cantidad <= 1) {
     carrito.value.splice(indice, 1)
@@ -245,9 +326,15 @@ function quitar(indice: number): void {
   carrito.value.splice(indice, 1)
 }
 
+// ==========================================
+// COBRO DE VENTAS
+// ==========================================
+
 function solicitarCobro(): void {
   if (!cobroValido.value) {
-    error.value = 'Revisa el carrito y el importe recibido.'
+    error.value =
+      'Revisa el carrito y el importe recibido.'
+
     return
   }
 
@@ -256,7 +343,12 @@ function solicitarCobro(): void {
 }
 
 async function confirmarCobro(): Promise<void> {
-  if (!cobroValido.value || procesando.value) return
+  if (
+    !cobroValido.value ||
+    procesando.value
+  ) {
+    return
+  }
 
   procesando.value = true
   error.value = ''
@@ -281,13 +373,15 @@ async function confirmarCobro(): Promise<void> {
     )
 
     resultadoVenta.value = resultado
+
     mostrarConfirmacion.value = false
 
     carrito.value = []
     recibidoPesos.value = ''
     metodoPago.value = 'EFECTIVO'
 
-    aviso.value = `Venta ${resultado.folio} confirmada.`
+    aviso.value =
+      `Venta ${resultado.folio} confirmada.`
 
     await cargar()
   } catch (err) {
@@ -301,8 +395,14 @@ async function confirmarCobro(): Promise<void> {
   }
 }
 
+// ==========================================
+// APERTURA DE CAJA
+// ==========================================
+
 async function abrirCaja(): Promise<void> {
-  if (procesando.value) return
+  if (procesando.value) {
+    return
+  }
 
   error.value = ''
 
@@ -316,7 +416,9 @@ async function abrirCaja(): Promise<void> {
     await window.posAPI.abrirCaja(fondo)
 
     fondoInicialPesos.value = '0.00'
-    aviso.value = 'Jornada de caja abierta correctamente.'
+
+    aviso.value =
+      'Jornada de caja abierta correctamente.'
 
     await cargar()
   } catch (err) {
@@ -328,8 +430,17 @@ async function abrirCaja(): Promise<void> {
   }
 }
 
+// ==========================================
+// CIERRE DE CAJA
+// ==========================================
+
 async function cerrarCaja(): Promise<void> {
-  if (procesando.value || !caja.value) return
+  if (
+    procesando.value ||
+    !caja.value
+  ) {
+    return
+  }
 
   error.value = ''
 
@@ -345,10 +456,13 @@ async function cerrarCaja(): Promise<void> {
     )
 
     resultadoCierre.value = resultado
+
     efectivoContadoPesos.value = '0.00'
 
     carrito.value = []
-    aviso.value = 'Jornada de caja cerrada correctamente.'
+
+    aviso.value =
+      'Jornada de caja cerrada correctamente.'
 
     await cargar()
   } catch (err) {
@@ -360,10 +474,26 @@ async function cerrarCaja(): Promise<void> {
   }
 }
 
+// ==========================================
+// ACTUALIZACIÓN DESDE CONTROL DE CAJA
+// ==========================================
+
+// Se ejecuta cuando ControlCajaPanel registra
+// una aportación o un retiro de efectivo.
+async function controlCajaActualizado(): Promise<void> {
+  await cargar()
+}
+
+// ==========================================
+// UTILIDADES DE FECHA
+// ==========================================
+
 function fechaVisible(valor: string): string {
   const fecha = new Date(valor)
 
-  if (Number.isNaN(fecha.getTime())) return valor
+  if (Number.isNaN(fecha.getTime())) {
+    return valor
+  }
 
   return new Intl.DateTimeFormat('es-MX', {
     day: '2-digit',
@@ -373,22 +503,36 @@ function fechaVisible(valor: string): string {
   }).format(fecha)
 }
 
+// ==========================================
+// INICIALIZACIÓN
+// ==========================================
+
 onMounted(cargar)
 </script>
 
 <template>
   <div class="ventas-caja">
+    <!-- ======================================
+         ENCABEZADO
+    ======================================= -->
+
     <header class="encabezado">
       <div>
         <p class="eyebrow">OPERACIONES</p>
+
         <h1>
-          {{ seccion === 'VENTAS' ? 'Punto de venta' : 'Caja' }}
+          {{
+            seccion === 'VENTAS'
+              ? 'Punto de venta'
+              : 'Caja'
+          }}
         </h1>
+
         <p>
           {{
             seccion === 'VENTAS'
               ? 'Registra artículos, calcula totales y realiza cobros.'
-              : 'Administra la apertura, el arqueo y el cierre de caja.'
+              : 'Administra jornadas, arqueos, movimientos y reportes de caja.'
           }}
         </p>
       </div>
@@ -396,9 +540,15 @@ onMounted(cargar)
       <div class="encabezado-acciones">
         <span
           class="estado-caja"
-          :class="{ abierta: Boolean(caja) }"
+          :class="{
+            abierta: Boolean(caja)
+          }"
         >
-          {{ caja ? 'Caja abierta' : 'Caja cerrada' }}
+          {{
+            caja
+              ? 'Caja abierta'
+              : 'Caja cerrada'
+          }}
         </span>
 
         <button
@@ -413,10 +563,16 @@ onMounted(cargar)
       </div>
     </header>
 
+    <!-- ======================================
+         PESTAÑAS
+    ======================================= -->
+
     <div class="pestanas">
       <button
         type="button"
-        :class="{ activa: seccion === 'VENTAS' }"
+        :class="{
+          activa: seccion === 'VENTAS'
+        }"
         @click="cambiarSeccion('VENTAS')"
       >
         <ShoppingCart :size="17" />
@@ -425,7 +581,9 @@ onMounted(cargar)
 
       <button
         type="button"
-        :class="{ activa: seccion === 'CAJA' }"
+        :class="{
+          activa: seccion === 'CAJA'
+        }"
         @click="cambiarSeccion('CAJA')"
       >
         <Wallet :size="17" />
@@ -433,27 +591,52 @@ onMounted(cargar)
       </button>
     </div>
 
-    <p v-if="error" class="mensaje-error" role="alert">
+    <!-- ======================================
+         MENSAJES
+    ======================================= -->
+
+    <p
+      v-if="error"
+      class="mensaje-error"
+      role="alert"
+    >
       {{ error }}
     </p>
 
-    <p v-if="aviso" class="mensaje-exito" role="status">
+    <p
+      v-if="aviso"
+      class="mensaje-exito"
+      role="status"
+    >
       {{ aviso }}
     </p>
 
-    <!-- VENTAS -->
-    <div v-if="seccion === 'VENTAS'" class="ventas-grid">
+    <!-- ======================================
+         SECCIÓN DE VENTAS
+    ======================================= -->
+
+    <div
+      v-if="seccion === 'VENTAS'"
+      class="ventas-grid"
+    >
+      <!-- CATÁLOGO -->
+
       <section class="panel catalogo-panel">
         <div class="panel-heading">
           <div>
             <h2>Buscar artículos</h2>
-            <p>Selecciona productos, paquetes o servicios.</p>
+            <p>
+              Selecciona productos, paquetes,
+              cajas o servicios.
+            </p>
           </div>
+
           <Package :size="20" />
         </div>
 
         <div class="busqueda">
           <Search :size="18" />
+
           <input
             v-model="busqueda"
             type="search"
@@ -475,34 +658,53 @@ onMounted(cargar)
                 v-if="presentacion.tipo === 'PRODUCTO'"
                 :size="19"
               />
-              <ReceiptText v-else :size="19" />
+
+              <ReceiptText
+                v-else
+                :size="19"
+              />
             </div>
 
             <div class="articulo-info">
               <strong>
                 {{ presentacion.nombreProducto }}
               </strong>
+
               <span>
                 {{ presentacion.nombrePresentacion }}
+
                 <template
                   v-if="presentacion.tipo === 'PRODUCTO'"
                 >
-                  · {{ presentacion.unidadesBase }} unidad(es)
+                  ·
+                  {{ presentacion.unidadesBase }}
+                  unidad(es)
                 </template>
               </span>
-              <small>{{ presentacion.codigo }}</small>
+
+              <small>
+                {{ presentacion.codigo }}
+              </small>
             </div>
 
             <div class="articulo-precio">
               <strong>
-                {{ moneda(presentacion.precioCentavos) }}
+                {{
+                  moneda(
+                    presentacion.precioCentavos
+                  )
+                }}
               </strong>
+
               <Plus :size="17" />
             </div>
           </button>
 
           <p
-            v-if="!cargando && !catalogoFiltrado.length"
+            v-if="
+              !cargando &&
+              !catalogoFiltrado.length
+            "
             class="vacio"
           >
             No se encontraron artículos disponibles.
@@ -510,11 +712,17 @@ onMounted(cargar)
         </div>
       </section>
 
+      <!-- CARRITO -->
+
       <section class="panel carrito-panel">
         <div class="panel-heading">
           <div>
             <h2>Venta actual</h2>
-            <p>{{ cantidadArticulos }} artículo(s)</p>
+
+            <p>
+              {{ cantidadArticulos }}
+              artículo(s)
+            </p>
           </div>
 
           <ShoppingCart :size="21" />
@@ -528,15 +736,23 @@ onMounted(cargar)
           >
             <div class="linea-info">
               <strong>
-                {{ linea.presentacion.nombreProducto }}
+                {{
+                  linea.presentacion.nombreProducto
+                }}
               </strong>
 
               <span>
-                {{ linea.presentacion.nombrePresentacion }}
+                {{
+                  linea.presentacion.nombrePresentacion
+                }}
               </span>
 
               <small>
-                {{ moneda(linea.presentacion.precioCentavos) }}
+                {{
+                  moneda(
+                    linea.presentacion.precioCentavos
+                  )
+                }}
                 por presentación
               </small>
             </div>
@@ -545,16 +761,20 @@ onMounted(cargar)
               <button
                 type="button"
                 :disabled="procesando"
+                aria-label="Disminuir cantidad"
                 @click="disminuir(indice)"
               >
                 <Minus :size="14" />
               </button>
 
-              <strong>{{ linea.cantidad }}</strong>
+              <strong>
+                {{ linea.cantidad }}
+              </strong>
 
               <button
                 type="button"
                 :disabled="procesando"
+                aria-label="Aumentar cantidad"
                 @click="aumentar(indice)"
               >
                 <Plus :size="14" />
@@ -564,6 +784,7 @@ onMounted(cargar)
                 class="quitar"
                 type="button"
                 :disabled="procesando"
+                aria-label="Quitar del carrito"
                 @click="quitar(indice)"
               >
                 <Trash2 :size="15" />
@@ -574,7 +795,7 @@ onMounted(cargar)
               {{
                 moneda(
                   linea.presentacion.precioCentavos *
-                    linea.cantidad
+                  linea.cantidad
                 )
               }}
             </strong>
@@ -585,7 +806,11 @@ onMounted(cargar)
             class="carrito-vacio"
           >
             <ShoppingCart :size="32" />
-            <strong>Carrito vacío</strong>
+
+            <strong>
+              Carrito vacío
+            </strong>
+
             <p>
               Selecciona artículos del catálogo
               para iniciar una venta.
@@ -593,10 +818,15 @@ onMounted(cargar)
           </div>
         </div>
 
+        <!-- COBRO -->
+
         <div class="resumen-cobro">
           <div class="total-venta">
             <span>Total a cobrar</span>
-            <strong>{{ moneda(totalCentavos) }}</strong>
+
+            <strong>
+              {{ moneda(totalCentavos) }}
+            </strong>
           </div>
 
           <h3>Método de pago</h3>
@@ -604,7 +834,10 @@ onMounted(cargar)
           <div class="metodos">
             <button
               type="button"
-              :class="{ seleccionado: metodoPago === 'EFECTIVO' }"
+              :class="{
+                seleccionado:
+                  metodoPago === 'EFECTIVO'
+              }"
               @click="metodoPago = 'EFECTIVO'"
             >
               <Banknote :size="18" />
@@ -613,7 +846,10 @@ onMounted(cargar)
 
             <button
               type="button"
-              :class="{ seleccionado: metodoPago === 'TARJETA' }"
+              :class="{
+                seleccionado:
+                  metodoPago === 'TARJETA'
+              }"
               @click="metodoPago = 'TARJETA'"
             >
               <CreditCard :size="18" />
@@ -622,8 +858,13 @@ onMounted(cargar)
 
             <button
               type="button"
-              :class="{ seleccionado: metodoPago === 'TRANSFERENCIA' }"
-              @click="metodoPago = 'TRANSFERENCIA'"
+              :class="{
+                seleccionado:
+                  metodoPago === 'TRANSFERENCIA'
+              }"
+              @click="
+                metodoPago = 'TRANSFERENCIA'
+              "
             >
               <Landmark :size="18" />
               Transferencia
@@ -636,6 +877,7 @@ onMounted(cargar)
           >
             <label>
               Efectivo recibido (MXN)
+
               <input
                 v-model="recibidoPesos"
                 type="text"
@@ -645,8 +887,13 @@ onMounted(cargar)
             </label>
 
             <div class="cambio">
-              <span>Cambio a entregar</span>
-              <strong>{{ moneda(cambioCentavos) }}</strong>
+              <span>
+                Cambio a entregar
+              </span>
+
+              <strong>
+                {{ moneda(cambioCentavos) }}
+              </strong>
             </div>
           </div>
 
@@ -657,25 +904,43 @@ onMounted(cargar)
             @click="solicitarCobro"
           >
             <CheckCircle2 :size="19" />
+
             Cobrar {{ moneda(totalCentavos) }}
           </button>
 
-          <p v-if="!caja" class="advertencia">
+          <p
+            v-if="!caja"
+            class="advertencia"
+          >
             <LockKeyhole :size="15" />
+
             Debes abrir la caja antes de cobrar.
           </p>
         </div>
       </section>
     </div>
 
-    <!-- CAJA -->
-    <div v-else class="caja-secciones">
+    <!-- ======================================
+         SECCIÓN DE CAJA
+    ======================================= -->
+
+    <div
+      v-else
+      class="caja-secciones"
+    >
+      <!-- JORNADA ACTUAL -->
+
       <section class="panel">
         <div class="panel-heading">
           <div>
             <h2>
-              {{ caja ? 'Jornada en curso' : 'Abrir jornada' }}
+              {{
+                caja
+                  ? 'Jornada en curso'
+                  : 'Abrir jornada'
+              }}
             </h2>
+
             <p>
               {{
                 caja
@@ -691,37 +956,70 @@ onMounted(cargar)
         <template v-if="caja">
           <div class="datos-caja">
             <div>
-              <span>Abierta por</span>
-              <strong>{{ caja.usuarioApertura }}</strong>
-            </div>
+              <span>
+                Abierta por
+              </span>
 
-            <div>
-              <span>Fecha de apertura</span>
               <strong>
-                {{ fechaVisible(caja.fechaApertura) }}
+                {{ caja.usuarioApertura }}
               </strong>
             </div>
 
             <div>
-              <span>Fondo inicial</span>
+              <span>
+                Fecha de apertura
+              </span>
+
               <strong>
-                {{ moneda(caja.fondoInicialCentavos) }}
+                {{
+                  fechaVisible(
+                    caja.fechaApertura
+                  )
+                }}
               </strong>
             </div>
 
             <div>
-              <span>Ventas confirmadas</span>
-              <strong>{{ caja.ventasConfirmadas }}</strong>
+              <span>
+                Fondo inicial
+              </span>
+
+              <strong>
+                {{
+                  moneda(
+                    caja.fondoInicialCentavos
+                  )
+                }}
+              </strong>
+            </div>
+
+            <div>
+              <span>
+                Ventas confirmadas
+              </span>
+
+              <strong>
+                {{ caja.ventasConfirmadas }}
+              </strong>
             </div>
           </div>
 
           <div class="efectivo-esperado">
-            <span>Efectivo esperado</span>
+            <span>
+              Efectivo esperado
+            </span>
+
             <strong>
-              {{ moneda(caja.efectivoEsperadoCentavos) }}
+              {{
+                moneda(
+                  caja.efectivoEsperadoCentavos
+                )
+              }}
             </strong>
           </div>
         </template>
+
+        <!-- FORMULARIO DE APERTURA -->
 
         <form
           v-else
@@ -730,6 +1028,7 @@ onMounted(cargar)
         >
           <label>
             Fondo inicial (MXN)
+
             <input
               v-model="fondoInicialPesos"
               type="text"
@@ -750,13 +1049,19 @@ onMounted(cargar)
         </form>
       </section>
 
-      <section v-if="caja" class="panel">
+      <!-- ARQUEO Y CIERRE -->
+
+      <section
+        v-if="caja"
+        class="panel"
+      >
         <div class="panel-heading">
           <div>
             <h2>Arqueo y cierre</h2>
+
             <p>
-              Cuenta el efectivo físico disponible
-              antes de cerrar.
+              Cuenta el efectivo físico
+              disponible antes de cerrar.
             </p>
           </div>
 
@@ -769,6 +1074,7 @@ onMounted(cargar)
         >
           <label>
             Efectivo contado (MXN)
+
             <input
               v-model="efectivoContadoPesos"
               type="text"
@@ -779,8 +1085,9 @@ onMounted(cargar)
           </label>
 
           <p class="nota">
-            Al cerrar se registrarán el importe esperado,
-            el efectivo contado y la diferencia.
+            Al cerrar se registrarán el importe
+            esperado, el efectivo contado
+            y la diferencia.
           </p>
 
           <button
@@ -793,11 +1100,15 @@ onMounted(cargar)
         </form>
       </section>
 
+      <!-- HISTORIAL DE VENTAS -->
+
       <section class="panel historial-panel">
         <div class="panel-heading">
           <div>
             <h2>Ventas recientes</h2>
-            <p>Últimas operaciones confirmadas.</p>
+            <p>
+              Últimas operaciones registradas.
+            </p>
           </div>
 
           <ReceiptText :size="21" />
@@ -820,17 +1131,36 @@ onMounted(cargar)
                 v-for="venta in ventas"
                 :key="venta.id"
               >
-                <td class="folio">{{ venta.folio }}</td>
-                <td>{{ fechaVisible(venta.fecha) }}</td>
-                <td>{{ venta.usuario }}</td>
-                <td>{{ venta.metodo }}</td>
+                <td class="folio">
+                  {{ venta.folio }}
+                </td>
+
+                <td>
+                  {{ fechaVisible(venta.fecha) }}
+                </td>
+
+                <td>
+                  {{ venta.usuario }}
+                </td>
+
+                <td>
+                  {{ venta.metodo }}
+                </td>
+
                 <td class="importe">
-                  {{ moneda(venta.totalCentavos) }}
+                  {{
+                    moneda(
+                      venta.totalCentavos
+                    )
+                  }}
                 </td>
               </tr>
 
               <tr v-if="!ventas.length">
-                <td colspan="5" class="vacio">
+                <td
+                  colspan="5"
+                  class="vacio"
+                >
                   No hay ventas registradas.
                 </td>
               </tr>
@@ -838,13 +1168,31 @@ onMounted(cargar)
           </table>
         </div>
       </section>
+
+      <!-- ====================================
+           NUEVO CONTROL DE CAJA
+      ===================================== -->
+
+      <ControlCajaPanel
+        :key="caja?.id ?? 0"
+        class="historial-panel"
+        :puede-administrar="puedeAdministrar"
+        :caja-abierta="Boolean(caja)"
+        @actualizado="controlCajaActualizado"
+      />
     </div>
 
-    <!-- CONFIRMACIÓN DE COBRO -->
+    <!-- ======================================
+         CONFIRMAR COBRO
+    ======================================= -->
+
     <div
       v-if="mostrarConfirmacion"
       class="overlay"
-      @click.self="!procesando && (mostrarConfirmacion = false)"
+      @click.self="
+        !procesando &&
+        (mostrarConfirmacion = false)
+      "
     >
       <section
         class="dialogo"
@@ -861,7 +1209,9 @@ onMounted(cargar)
             type="button"
             :disabled="procesando"
             aria-label="Cerrar"
-            @click="mostrarConfirmacion = false"
+            @click="
+              mostrarConfirmacion = false
+            "
           >
             <X :size="19" />
           </button>
@@ -874,7 +1224,10 @@ onMounted(cargar)
 
         <div class="confirmacion-total">
           <span>Total</span>
-          <strong>{{ moneda(totalCentavos) }}</strong>
+
+          <strong>
+            {{ moneda(totalCentavos) }}
+          </strong>
         </div>
 
         <div class="dialogo-acciones">
@@ -882,7 +1235,9 @@ onMounted(cargar)
             class="boton-secundario"
             type="button"
             :disabled="procesando"
-            @click="mostrarConfirmacion = false"
+            @click="
+              mostrarConfirmacion = false
+            "
           >
             Cancelar
           </button>
@@ -903,33 +1258,58 @@ onMounted(cargar)
       </section>
     </div>
 
-    <!-- RESULTADO DE VENTA -->
-    <div v-if="resultadoVenta" class="overlay">
+    <!-- ======================================
+         RESULTADO DE VENTA
+    ======================================= -->
+
+    <div
+      v-if="resultadoVenta"
+      class="overlay"
+    >
       <section
         class="dialogo"
         role="dialog"
         aria-modal="true"
         aria-labelledby="venta-exitosa-titulo"
       >
-        <CheckCircle2 class="icono-exito" :size="40" />
+        <CheckCircle2
+          class="icono-exito"
+          :size="40"
+        />
 
         <h2 id="venta-exitosa-titulo">
           Venta confirmada
         </h2>
 
-        <p>Folio: {{ resultadoVenta.folio }}</p>
+        <p>
+          Folio: {{ resultadoVenta.folio }}
+        </p>
 
         <div class="confirmacion-total">
-          <span>Total cobrado</span>
+          <span>
+            Total cobrado
+          </span>
+
           <strong>
-            {{ moneda(resultadoVenta.totalCentavos) }}
+            {{
+              moneda(
+                resultadoVenta.totalCentavos
+              )
+            }}
           </strong>
         </div>
 
         <div class="confirmacion-total">
-          <span>Cambio entregado</span>
+          <span>
+            Cambio entregado
+          </span>
+
           <strong>
-            {{ moneda(resultadoVenta.cambioCentavos) }}
+            {{
+              moneda(
+                resultadoVenta.cambioCentavos
+              )
+            }}
           </strong>
         </div>
 
@@ -943,15 +1323,24 @@ onMounted(cargar)
       </section>
     </div>
 
-    <!-- RESULTADO DE CIERRE -->
-    <div v-if="resultadoCierre" class="overlay">
+    <!-- ======================================
+         RESULTADO DE CIERRE
+    ======================================= -->
+
+    <div
+      v-if="resultadoCierre"
+      class="overlay"
+    >
       <section
         class="dialogo"
         role="dialog"
         aria-modal="true"
         aria-labelledby="cierre-titulo"
       >
-        <CheckCircle2 class="icono-exito" :size="40" />
+        <CheckCircle2
+          class="icono-exito"
+          :size="40"
+        />
 
         <h2 id="cierre-titulo">
           Caja cerrada
@@ -960,6 +1349,7 @@ onMounted(cargar)
         <div class="resultado-filas">
           <div>
             <span>Esperado</span>
+
             <strong>
               {{
                 moneda(
@@ -971,6 +1361,7 @@ onMounted(cargar)
 
           <div>
             <span>Contado</span>
+
             <strong>
               {{
                 moneda(
@@ -982,6 +1373,7 @@ onMounted(cargar)
 
           <div>
             <span>Diferencia</span>
+
             <strong>
               {{
                 moneda(
@@ -1135,7 +1527,9 @@ onMounted(cargar)
 
 .ventas-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+  grid-template-columns:
+    minmax(0, 1.15fr)
+    minmax(340px, 0.85fr);
   gap: 20px;
   align-items: start;
 }
@@ -1390,7 +1784,8 @@ onMounted(cargar)
 
 .metodos {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr));
   gap: 8px;
 
   button {
@@ -1437,7 +1832,8 @@ label {
 
     &:focus {
       border-color: #4c86c3;
-      box-shadow: 0 0 0 3px rgba(76, 134, 195, 0.1);
+      box-shadow:
+        0 0 0 3px rgba(76, 134, 195, 0.1);
     }
   }
 }
@@ -1473,14 +1869,16 @@ label {
 
 .caja-secciones {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 20px;
 }
 
 .datos-caja {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
   gap: 18px;
 
   > div {
@@ -1534,6 +1932,7 @@ label {
 
 .historial-panel {
   grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .tabla-scroll {
@@ -1612,7 +2011,8 @@ th {
   border: 1px solid #e1e8f2;
   border-radius: 17px;
   background: white;
-  box-shadow: 0 28px 80px rgba(10, 25, 45, 0.28);
+  box-shadow:
+    0 28px 80px rgba(10, 25, 45, 0.28);
 
   h2 {
     margin: 0 0 10px;
