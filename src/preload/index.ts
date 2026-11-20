@@ -43,7 +43,7 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('auth:change-role', datos),
 
-  // Usuarios y permisos
+  // Usuarios
   listarUsuarios: () =>
     ipcRenderer.invoke('users:list'),
 
@@ -80,7 +80,7 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('users:set-active', datos),
 
-  // Productos y servicios
+  // Catálogo
   listarCatalogo: () =>
     ipcRenderer.invoke('catalog:list'),
 
@@ -127,7 +127,7 @@ const posAPI = {
   }) =>
     ipcRenderer.invoke('catalog:delete', datos),
 
-  // Inventario y movimientos
+  // Inventario
   listarInventario: () =>
     ipcRenderer.invoke('inventory:list'),
 
@@ -146,7 +146,44 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('inventory:adjust', datos)
+    ipcRenderer.invoke('inventory:adjust', datos),
+
+  // Proveedores y compras
+  listarProveedores: () =>
+    ipcRenderer.invoke('suppliers:list'),
+
+  guardarProveedor: (datos: {
+    id?: number
+    nombre: string
+    telefono: string
+    correo: string
+    direccion: string
+    activo: boolean
+  }) =>
+    ipcRenderer.invoke('suppliers:save', datos),
+
+  listarProductosCompra: () =>
+    ipcRenderer.invoke('purchases:products'),
+
+  listarCompras: () =>
+    ipcRenderer.invoke('purchases:list'),
+
+  crearCompra: (datos: {
+    proveedorId: number
+    fechaCompra: string
+    detalles: Array<{
+      productoId: number
+      cantidadBase: number
+      costoTotalCentavos: number
+    }>
+  }) =>
+    ipcRenderer.invoke('purchases:create', datos),
+
+  recibirCompra: (compraId: number) =>
+    ipcRenderer.invoke('purchases:receive', compraId),
+
+  anularBorradorCompra: (compraId: number) =>
+    ipcRenderer.invoke('purchases:void-draft', compraId)
 }
 
 if (process.contextIsolated) {

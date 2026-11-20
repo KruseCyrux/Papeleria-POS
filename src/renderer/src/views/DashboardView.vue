@@ -6,6 +6,7 @@ import CambiarPerfilDialog from '../components/CambiarPerfilDialog.vue'
 import UsuariosView from './UsuariosView.vue'
 import ProductosView from './ProductosView.vue'
 import InventarioView from './InventarioView.vue'
+import ComprasView from './ComprasView.vue'
 
 import {
   LayoutDashboard,
@@ -496,6 +497,14 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
 
         <InventarioView
           v-else-if="moduloActual === 'inventario'"
+        />
+
+        <ComprasView
+          v-else-if="
+            moduloActual === 'compras' ||
+            moduloActual === 'proveedores'
+          "
+          :puede-administrar="esAdministrador"
         />
 
         <template v-else>

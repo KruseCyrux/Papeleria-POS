@@ -50,6 +50,10 @@ import {
   limpiarSeguridadInventario
 } from './modules/inventario/inventario.service'
 
+import {
+  registrarIpcCompras
+} from './modules/compras/compras.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -81,11 +85,14 @@ function registerIpcHandlers(): void {
   // Productos y servicios
   registrarIpcProductos()
 
-  // Activación, desactivación y eliminación del catálogo
+  // Activación y eliminación del catálogo
   registrarIpcAccionesCatalogo()
 
-  // Inventario, historial y ajustes
+  // Inventario y movimientos
   registrarIpcInventario()
+
+  // Proveedores y compras
+  registrarIpcCompras()
 }
 
 function createWindow(): void {
@@ -103,10 +110,7 @@ function createWindow(): void {
       : {}),
 
     webPreferences: {
-      preload: join(
-        __dirname,
-        '../preload/index.js'
-      ),
+      preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false
@@ -167,9 +171,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId(
-    'com.papeleria.pos'
-  )
+  electronApp.setAppUserModelId('com.papeleria.pos')
 
   try {
     initializeDatabase()
@@ -179,7 +181,6 @@ app.whenReady().then(() => {
       '[SQLite] Error al inicializar:',
       error
     )
-
     app.quit()
     return
   }

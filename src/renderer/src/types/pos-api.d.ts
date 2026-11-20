@@ -18,6 +18,15 @@ import type {
   ResultadoAjusteInventario
 } from './inventario'
 
+import type {
+  Proveedor,
+  GuardarProveedorInput,
+  ProductoCompra,
+  Compra,
+  CrearCompraInput,
+  ResultadoRecepcionCompra
+} from './compras'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -133,6 +142,31 @@ interface PosAPI {
   ajustarInventario(
     datos: AjustarInventarioInput
   ): Promise<ResultadoAjusteInventario>
+
+  listarProveedores(): Promise<Proveedor[]>
+
+  guardarProveedor(
+    datos: GuardarProveedorInput
+  ): Promise<{ id: number }>
+
+  listarProductosCompra(): Promise<ProductoCompra[]>
+
+  listarCompras(): Promise<Compra[]>
+
+  crearCompra(
+    datos: CrearCompraInput
+  ): Promise<{
+    id: number
+    folio: string
+  }>
+
+  recibirCompra(
+    compraId: number
+  ): Promise<ResultadoRecepcionCompra>
+
+  anularBorradorCompra(
+    compraId: number
+  ): Promise<{ ok: true }>
 }
 
 declare global {
