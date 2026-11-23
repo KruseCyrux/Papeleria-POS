@@ -95,6 +95,20 @@ interface PosAPI {
     username: string
   }>
 
+   cambiarMiPassword(datos: {
+    actual: string
+    nueva: string
+    confirmacion: string
+  }): Promise<{ ok: true }>
+
+  restablecerPassword(datos: {
+    username: string
+    adminUsername: string
+    adminPassword: string
+    nueva: string
+    confirmacion: string
+  }): Promise<{ ok: true }>
+  
   iniciarSesion(datos: {
     username: string
     password: string

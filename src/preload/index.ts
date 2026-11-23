@@ -316,6 +316,32 @@ const posAPI = {
     ipcRenderer.invoke(
       'cash-control:report',
       periodo
+    ),
+
+  // ========================================
+  // CAMBIO Y RECUPERACIÓN DE CONTRASEÑA
+  // ========================================
+
+  cambiarMiPassword: (datos: {
+    actual: string
+    nueva: string
+    confirmacion: string
+  }) =>
+    ipcRenderer.invoke(
+      'auth:change-password',
+      datos
+    ),
+
+  restablecerPassword: (datos: {
+    username: string
+    adminUsername: string
+    adminPassword: string
+    nueva: string
+    confirmacion: string
+  }) =>
+    ipcRenderer.invoke(
+      'auth:reset-password',
+      datos
     )
 }
 

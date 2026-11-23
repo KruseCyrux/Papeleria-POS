@@ -62,6 +62,10 @@ import {
   registrarIpcControlCaja
 } from './modules/caja-control/caja-control.service'
 
+import {
+  registrarIpcRecuperacionPassword
+} from './modules/auth/password-recovery.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -107,6 +111,9 @@ function registerIpcHandlers(): void {
 
   // Control de caja y cierres
   registrarIpcControlCaja()
+
+  // Recuperación de contraseña
+  registrarIpcRecuperacionPassword()
 }
 
 function createWindow(): void {

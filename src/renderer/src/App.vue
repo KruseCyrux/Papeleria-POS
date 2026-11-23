@@ -86,10 +86,12 @@ onMounted(verificarEstado)
     @configuracion-completada="verificarEstado"
   />
 
+  
   <LoginView
     v-else-if="pantalla === 'login'"
-    @login="verificarEstado"
+    @iniciar-sesion="verificarEstado"
   />
+
 
   <DashboardView
     v-else-if="pantalla === 'dashboard' && usuario"
