@@ -1,4 +1,3 @@
-
 import {
   app,
   shell,
@@ -70,6 +69,10 @@ import {
   registrarIpcCancelaciones
 } from './modules/cancelaciones/cancelaciones.service'
 
+import {
+  registrarIpcDevoluciones
+} from './modules/devoluciones/devoluciones.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -121,6 +124,9 @@ function registerIpcHandlers(): void {
 
   // Cancelaciones de ventas
   registrarIpcCancelaciones()
+
+  // Devoluciones de productos
+  registrarIpcDevoluciones()
 }
 
 function createWindow(): void {

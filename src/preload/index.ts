@@ -360,8 +360,31 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('cancellations:confirm', datos)
+    ipcRenderer.invoke('cancellations:confirm', datos),
 
+
+  // ========================================
+  // DEVOLUCIONES PARCIALES
+  // ========================================
+
+  listarVentasParaDevolucion: () =>
+    ipcRenderer.invoke('returns:list'),
+
+  registrarDevolucion: (datos: {
+    ventaId: number
+    motivo: string
+    detalles: Array<{
+      ventaDetalleId: number
+      cantidad: number
+      reingresaInventario: boolean
+    }>
+    reembolsoExternoConfirmado: boolean
+    autorizador: {
+      username: string
+      password: string
+    }
+  }) =>
+    ipcRenderer.invoke('returns:create', datos)
 }
 
 // ==========================================

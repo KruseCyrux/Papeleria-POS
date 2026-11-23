@@ -42,6 +42,12 @@ import type {
   ResultadoCancelacion
 } from './cancelaciones'
 
+import type {
+  VentaParaDevolucion,
+  RegistrarDevolucionInput,
+  ResultadoDevolucion
+} from './devoluciones'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -220,6 +226,12 @@ confirmarVenta(
 ): Promise<ResultadoVenta>
 
 listarVentasRecientes(): Promise<ResumenVenta[]>
+
+listarVentasParaDevolucion(): Promise<VentaParaDevolucion[]>
+
+registrarDevolucion(
+  datos: RegistrarDevolucionInput
+): Promise<ResultadoDevolucion>
 }
 
 declare global {

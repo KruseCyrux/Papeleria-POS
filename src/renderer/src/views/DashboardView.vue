@@ -9,6 +9,7 @@ import InventarioView from './InventarioView.vue'
 import ComprasView from './ComprasView.vue'
 import VentasCajaView from './VentasCajaView.vue'
 import CancelacionesView from './CancelacionesView.vue'
+import DevolucionesView from './DevolucionesView.vue'
 
 import {
   LayoutDashboard,
@@ -54,6 +55,7 @@ type Modulo =
   | 'usuarios'
   | 'configuracion'
   | 'cancelaciones'
+  | 'devoluciones'
 
 interface ModuloNavegacion {
   id: Modulo
@@ -162,6 +164,12 @@ const modulos: ModuloNavegacion[] = [
   {
   id: 'cancelaciones',
   titulo: 'Cancelaciones',
+  icono: RotateCcw,
+  grupo: 'OPERACIONES'
+  },
+  {
+  id: 'devoluciones',
+  titulo: 'Devoluciones',
   icono: RotateCcw,
   grupo: 'OPERACIONES'
   },
@@ -537,6 +545,10 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
 
         <CancelacionesView
           v-else-if="moduloActual === 'cancelaciones'"
+        />
+
+        <DevolucionesView
+          v-else-if="moduloActual === 'devoluciones'"
         />
 
         <template v-else>
