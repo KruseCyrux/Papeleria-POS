@@ -36,6 +36,12 @@ import type {
   ResumenVenta
 } from './ventas-caja'
 
+import type {
+  VentaCancelable,
+  CancelarVentaInput,
+  ResultadoCancelacion
+} from './cancelaciones'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -108,6 +114,12 @@ interface PosAPI {
     nueva: string
     confirmacion: string
   }): Promise<{ ok: true }>
+
+  listarVentasCancelables(): Promise<VentaCancelable[]>
+
+  cancelarVenta(
+    datos: CancelarVentaInput
+  ): Promise<ResultadoCancelacion>
   
   iniciarSesion(datos: {
     username: string

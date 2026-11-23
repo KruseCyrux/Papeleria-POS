@@ -8,6 +8,7 @@ import ProductosView from './ProductosView.vue'
 import InventarioView from './InventarioView.vue'
 import ComprasView from './ComprasView.vue'
 import VentasCajaView from './VentasCajaView.vue'
+import CancelacionesView from './CancelacionesView.vue'
 
 import {
   LayoutDashboard,
@@ -28,7 +29,8 @@ import {
   Clock3,
   Boxes,
   Store,
-  ShieldCheck
+  ShieldCheck,
+  RotateCcw
 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -51,6 +53,7 @@ type Modulo =
   | 'reportes'
   | 'usuarios'
   | 'configuracion'
+  | 'cancelaciones'
 
 interface ModuloNavegacion {
   id: Modulo
@@ -155,7 +158,13 @@ const modulos: ModuloNavegacion[] = [
     icono: Settings,
     grupo: 'SISTEMA',
     soloAdmin: true
-  }
+  },
+  {
+  id: 'cancelaciones',
+  titulo: 'Cancelaciones',
+  icono: RotateCcw,
+  grupo: 'OPERACIONES'
+  },
 ]
 
 const grupos = [
@@ -524,6 +533,10 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
             moduloActual === 'usuarios' &&
             esAdministrador
           "
+        />
+
+        <CancelacionesView
+          v-else-if="moduloActual === 'cancelaciones'"
         />
 
         <template v-else>

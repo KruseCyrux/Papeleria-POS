@@ -342,7 +342,26 @@ const posAPI = {
     ipcRenderer.invoke(
       'auth:reset-password',
       datos
-    )
+    ),
+
+  // ========================================
+  // CANCELACIÓN DE VENTAS
+  // ========================================
+
+  listarVentasCancelables: () =>
+    ipcRenderer.invoke('cancellations:list'),
+
+  cancelarVenta: (datos: {
+    ventaId: number
+    motivo: string
+    articulosDevueltos: true
+    autorizador: {
+      username: string
+      password: string
+    }
+  }) =>
+    ipcRenderer.invoke('cancellations:confirm', datos)
+
 }
 
 // ==========================================

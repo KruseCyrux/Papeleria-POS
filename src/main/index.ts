@@ -66,6 +66,10 @@ import {
   registrarIpcRecuperacionPassword
 } from './modules/auth/password-recovery.service'
 
+import {
+  registrarIpcCancelaciones
+} from './modules/cancelaciones/cancelaciones.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -114,6 +118,9 @@ function registerIpcHandlers(): void {
 
   // Recuperación de contraseña
   registrarIpcRecuperacionPassword()
+
+  // Cancelaciones de ventas
+  registrarIpcCancelaciones()
 }
 
 function createWindow(): void {
