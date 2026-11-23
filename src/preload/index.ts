@@ -384,7 +384,21 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('returns:create', datos)
+    ipcRenderer.invoke('returns:create', datos),
+
+
+  // ========================================
+  // REPORTES FINANCIEROS E HISTORIAL
+  // ========================================
+
+  obtenerReporteFinanciero: (periodo: {
+    desde: string
+    hasta: string
+  }) =>
+    ipcRenderer.invoke(
+      'financial:report',
+      periodo
+    )
 }
 
 // ==========================================

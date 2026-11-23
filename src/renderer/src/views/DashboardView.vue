@@ -10,6 +10,7 @@ import ComprasView from './ComprasView.vue'
 import VentasCajaView from './VentasCajaView.vue'
 import CancelacionesView from './CancelacionesView.vue'
 import DevolucionesView from './DevolucionesView.vue'
+import ReportesFinancierosView from './ReportesFinancierosView.vue'
 
 import {
   LayoutDashboard,
@@ -549,6 +550,10 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
 
         <DevolucionesView
           v-else-if="moduloActual === 'devoluciones'"
+        />
+
+        <ReportesFinancierosView
+          v-else-if="moduloActual === 'reportes'"
         />
 
         <template v-else>

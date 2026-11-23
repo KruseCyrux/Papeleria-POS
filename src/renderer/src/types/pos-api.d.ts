@@ -48,6 +48,11 @@ import type {
   ResultadoDevolucion
 } from './devoluciones'
 
+import type {
+  PeriodoFinanciero,
+  ReporteFinancieroCompleto
+} from './reportes-financieros'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -232,6 +237,10 @@ listarVentasParaDevolucion(): Promise<VentaParaDevolucion[]>
 registrarDevolucion(
   datos: RegistrarDevolucionInput
 ): Promise<ResultadoDevolucion>
+
+obtenerReporteFinanciero(
+  periodo: PeriodoFinanciero
+): Promise<ReporteFinancieroCompleto>
 }
 
 declare global {

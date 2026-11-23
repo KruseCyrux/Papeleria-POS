@@ -73,6 +73,10 @@ import {
   registrarIpcDevoluciones
 } from './modules/devoluciones/devoluciones.service'
 
+import {
+  registrarIpcReportesFinancieros
+} from './modules/reportes-financieros/reportes-financieros.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -127,6 +131,9 @@ function registerIpcHandlers(): void {
 
   // Devoluciones de productos
   registrarIpcDevoluciones()
+
+  // Reportes financieros
+  registrarIpcReportesFinancieros()
 }
 
 function createWindow(): void {
