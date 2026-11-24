@@ -21,6 +21,8 @@ import type {
   HistorialDevolucion
 } from '../types/reportes-financieros'
 
+import GraficasFinancieras from '../components/GraficasFinancieras.vue'
+
 type PeriodoSeleccionado =
   | 'HOY'
   | 'SEMANA'
@@ -245,6 +247,11 @@ onMounted(cargar)
     </p>
 
     <template v-if="resumen">
+    <!-- GRÁFICAS FINANCIERAS -->
+    <GraficasFinancieras
+      :resumen="resumen"
+    />
+    
       <!-- INDICADORES -->
 
       <section class="indicadores">

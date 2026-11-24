@@ -11,6 +11,7 @@ import VentasCajaView from './VentasCajaView.vue'
 import CancelacionesView from './CancelacionesView.vue'
 import DevolucionesView from './DevolucionesView.vue'
 import ReportesFinancierosView from './ReportesFinancierosView.vue'
+import ConfiguracionVisualView from './ConfiguracionVisualView.vue'
 
 import {
   LayoutDashboard,
@@ -157,10 +158,9 @@ const modulos: ModuloNavegacion[] = [
   },
   {
     id: 'configuracion',
-    titulo: 'Configuración',
+    titulo: 'Apariencia y Configuración',
     icono: Settings,
     grupo: 'SISTEMA',
-    soloAdmin: true
   },
   {
   id: 'cancelaciones',
@@ -554,6 +554,10 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
 
         <ReportesFinancierosView
           v-else-if="moduloActual === 'reportes'"
+        />
+
+        <ConfiguracionVisualView
+          v-else-if="moduloActual === 'configuracion'"
         />
 
         <template v-else>

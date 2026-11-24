@@ -4,6 +4,11 @@ import SetupAdminView from './views/SetupAdminView.vue'
 import LoginView from './views/LoginView.vue'
 import DashboardView from './views/DashboardView.vue'
 import type { UsuarioSesion } from './types/session'
+import './styles/paletas.scss'
+
+import {
+  inicializarPaleta
+} from './composables/usePaleta'
 
 type Pantalla =
   | 'cargando'
@@ -66,7 +71,10 @@ async function cerrarSesion(): Promise<void> {
   }
 }
 
-onMounted(verificarEstado)
+onMounted(() => {
+  inicializarPaleta()
+  void verificarEstado()
+})
 </script>
 
 <template>

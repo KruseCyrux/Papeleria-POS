@@ -1,0 +1,226 @@
+// ==========================================
+// PALETA PREDETERMINADA
+// ==========================================
+
+:root,
+:root[data-pos-theme='azul'] {
+  --pos-primary: #265f9e;
+  --pos-primary-hover: #194f89;
+  --pos-primary-soft: #eaf3fd;
+  --pos-primary-border: #a9c9e8;
+
+  --pos-sidebar: #13345c;
+  --pos-sidebar-deep: #0b2443;
+  --pos-sidebar-text: #ecf4ff;
+
+  --pos-background: #f4f7fb;
+  --pos-surface: #ffffff;
+  --pos-border: #dfe8f2;
+
+  --pos-text: #263b55;
+  --pos-text-muted: #8293a7;
+
+  --pos-chart-primary: #3879bc;
+  --pos-chart-secondary: #69b5c7;
+  --pos-chart-track: #e8eff7;
+}
+
+// ==========================================
+// ESMERALDA
+// ==========================================
+
+:root[data-pos-theme='esmeralda'] {
+  --pos-primary: #147d73;
+  --pos-primary-hover: #09675e;
+  --pos-primary-soft: #e5f6f1;
+  --pos-primary-border: #9bcfc3;
+
+  --pos-sidebar: #134b45;
+  --pos-sidebar-deep: #0d322e;
+  --pos-sidebar-text: #e6fbf4;
+
+  --pos-background: #f3f8f6;
+  --pos-surface: #ffffff;
+  --pos-border: #dcebe5;
+
+  --pos-text: #25443e;
+  --pos-text-muted: #79938a;
+
+  --pos-chart-primary: #199584;
+  --pos-chart-secondary: #85c7a4;
+  --pos-chart-track: #e5f1ec;
+}
+
+// ==========================================
+// VIOLETA
+// ==========================================
+
+:root[data-pos-theme='violeta'] {
+  --pos-primary: #7654b4;
+  --pos-primary-hover: #604198;
+  --pos-primary-soft: #f1ecfa;
+  --pos-primary-border: #c8b4e6;
+
+  --pos-sidebar: #352457;
+  --pos-sidebar-deep: #211638;
+  --pos-sidebar-text: #f4efff;
+
+  --pos-background: #f7f5fb;
+  --pos-surface: #ffffff;
+  --pos-border: #e6e0f0;
+
+  --pos-text: #39314b;
+  --pos-text-muted: #9386a5;
+
+  --pos-chart-primary: #8661c3;
+  --pos-chart-secondary: #ba96d5;
+  --pos-chart-track: #eee8f5;
+}
+
+// ==========================================
+// TERRACOTA
+// ==========================================
+
+:root[data-pos-theme='terracota'] {
+  --pos-primary: #b66b43;
+  --pos-primary-hover: #965535;
+  --pos-primary-soft: #fbf0e9;
+  --pos-primary-border: #e5bfa9;
+
+  --pos-sidebar: #5c3629;
+  --pos-sidebar-deep: #3b211a;
+  --pos-sidebar-text: #fff1e9;
+
+  --pos-background: #faf6f2;
+  --pos-surface: #ffffff;
+  --pos-border: #ede2d9;
+
+  --pos-text: #49392f;
+  --pos-text-muted: #9c897d;
+
+  --pos-chart-primary: #c37a50;
+  --pos-chart-secondary: #d7af81;
+  --pos-chart-track: #f3e9e1;
+}
+
+// ==========================================
+// GRAFITO
+// ==========================================
+
+:root[data-pos-theme='grafito'] {
+  --pos-primary: #475569;
+  --pos-primary-hover: #334155;
+  --pos-primary-soft: #edf1f5;
+  --pos-primary-border: #bbc6d2;
+
+  --pos-sidebar: #202b3b;
+  --pos-sidebar-deep: #151e2b;
+  --pos-sidebar-text: #eff3f8;
+
+  --pos-background: #f4f5f7;
+  --pos-surface: #ffffff;
+  --pos-border: #e1e5ea;
+
+  --pos-text: #293442;
+  --pos-text-muted: #7f8b98;
+
+  --pos-chart-primary: #66788e;
+  --pos-chart-secondary: #a0acb8;
+  --pos-chart-track: #e9edf1;
+}
+
+// ==========================================
+// ESTILOS GENERALES
+// ==========================================
+
+html,
+body {
+  background: var(--pos-background);
+}
+
+body {
+  color: var(--pos-text);
+}
+
+// Estas reglas conectan los controles de las
+// pantallas ya existentes con las paletas.
+// Se dejan intactos los botones de peligro,
+// advertencia y los mensajes de validación.
+
+body .sidebar {
+  background: linear-gradient(
+    160deg,
+    var(--pos-sidebar),
+    var(--pos-sidebar-deep)
+  ) !important;
+}
+
+body .sidebar .brand-logo,
+body .sidebar .nav-item.active,
+body .sidebar .nav-item.activo {
+  background: var(--pos-primary-soft) !important;
+  color: var(--pos-primary) !important;
+}
+
+body .sidebar .brand-copy strong,
+body .sidebar .nav-item:not(.active):not(.activo) {
+  color: var(--pos-sidebar-text);
+}
+
+body .boton-principal,
+body .login-button,
+body .principal:not(.peligro),
+body .primary-btn {
+  background: var(--pos-primary) !important;
+  color: #ffffff !important;
+}
+
+body .boton-principal:hover:not(:disabled),
+body .login-button:hover:not(:disabled),
+body .principal:not(.peligro):hover:not(:disabled),
+body .primary-btn:hover:not(:disabled) {
+  background: var(--pos-primary-hover) !important;
+}
+
+body .eyebrow,
+body .folio,
+body .filtros-titulo,
+body .modulo-acento {
+  color: var(--pos-primary) !important;
+}
+
+body .pestanas button.activa,
+body .periodos button.activo,
+body .metodos button.seleccionado {
+  border-color: var(--pos-primary) !important;
+  color: var(--pos-primary) !important;
+  background: var(--pos-primary-soft) !important;
+}
+
+body .grafica-card,
+body .indicador,
+body .panel {
+  border-color: var(--pos-border);
+}
+
+// Transición visual sutil para los controles
+// que utilizan las variables del tema.
+
+body .sidebar,
+body .boton-principal,
+body .principal,
+body .primary-btn {
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .sidebar,
+  body .boton-principal,
+  body .principal,
+  body .primary-btn {
+    transition: none;
+  }
+}
