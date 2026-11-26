@@ -12,6 +12,7 @@ import CancelacionesView from './CancelacionesView.vue'
 import DevolucionesView from './DevolucionesView.vue'
 import ReportesFinancierosView from './ReportesFinancierosView.vue'
 import ConfiguracionVisualView from './ConfiguracionVisualView.vue'
+import ConfiguracionView from './ConfiguracionView.vue'
 
 import {
   LayoutDashboard,
@@ -556,8 +557,9 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
           v-else-if="moduloActual === 'reportes'"
         />
 
-        <ConfiguracionVisualView
+        <ConfiguracionView
           v-else-if="moduloActual === 'configuracion'"
+          :puede-administrar="esAdministrador"
         />
 
         <template v-else>
