@@ -398,7 +398,17 @@ const posAPI = {
     ipcRenderer.invoke(
       'financial:report',
       periodo
-    )
+    ),
+
+  // ========================================
+  // TICKETS Y COMPROBANTES
+  // ========================================
+
+  listarVentasParaTicket: () =>
+    ipcRenderer.invoke('tickets:list'),
+
+  obtenerTicketVenta: (ventaId: number) =>
+    ipcRenderer.invoke('tickets:get', ventaId),
 }
 
 // ==========================================

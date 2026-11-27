@@ -53,6 +53,11 @@ import type {
   ReporteFinancieroCompleto
 } from './reportes-financieros'
 
+import type {
+  TicketVenta,
+  VentaParaTicket
+} from './tickets'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -241,6 +246,12 @@ registrarDevolucion(
 obtenerReporteFinanciero(
   periodo: PeriodoFinanciero
 ): Promise<ReporteFinancieroCompleto>
+
+listarVentasParaTicket(): Promise<VentaParaTicket[]>
+
+obtenerTicketVenta(
+  ventaId: number
+): Promise<TicketVenta>
 }
 
 declare global {

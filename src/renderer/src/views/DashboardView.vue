@@ -13,6 +13,7 @@ import DevolucionesView from './DevolucionesView.vue'
 import ReportesFinancierosView from './ReportesFinancierosView.vue'
 import ConfiguracionVisualView from './ConfiguracionVisualView.vue'
 import ConfiguracionView from './ConfiguracionView.vue'
+import TicketsView from './TicketsView.vue'
 
 import {
   LayoutDashboard,
@@ -34,7 +35,8 @@ import {
   Boxes,
   Store,
   ShieldCheck,
-  RotateCcw
+  RotateCcw,
+  ReceiptText
 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -59,6 +61,7 @@ type Modulo =
   | 'configuracion'
   | 'cancelaciones'
   | 'devoluciones'
+  | 'tickets'
 
 interface ModuloNavegacion {
   id: Modulo
@@ -173,6 +176,12 @@ const modulos: ModuloNavegacion[] = [
   id: 'devoluciones',
   titulo: 'Devoluciones',
   icono: RotateCcw,
+  grupo: 'OPERACIONES'
+  },
+  {
+  id: 'tickets',
+  titulo: 'Tickets',
+  icono: ReceiptText,
   grupo: 'OPERACIONES'
   },
 ]
@@ -560,6 +569,10 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
         <ConfiguracionView
           v-else-if="moduloActual === 'configuracion'"
           :puede-administrar="esAdministrador"
+        />
+
+        <TicketsView
+          v-else-if="moduloActual === 'tickets'"
         />
 
         <template v-else>

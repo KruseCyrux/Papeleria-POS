@@ -77,6 +77,10 @@ import {
   registrarIpcReportesFinancieros
 } from './modules/reportes-financieros/reportes-financieros.service'
 
+import {
+  registrarIpcTickets
+} from './modules/tickets/tickets.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -134,6 +138,9 @@ function registerIpcHandlers(): void {
 
   // Reportes financieros
   registrarIpcReportesFinancieros()
+
+  // Tickets de venta
+  registrarIpcTickets()
 }
 
 function createWindow(): void {
