@@ -21,6 +21,8 @@ import {
 } from 'lucide-vue-next'
 
 import ControlCajaPanel from '../components/ControlCajaPanel.vue'
+import LectorCodigoBarras from '../components/LectorCodigoBarras.vue'
+import { useConfiguracionNegocio } from '../composables/useConfiguraciónNegocio'
 
 import type {
   ConfirmarVentaInput,
@@ -60,6 +62,11 @@ const ventas = ref<ResumenVenta[]>([])
 
 const carrito = ref<LineaCarrito[]>([])
 const busqueda = ref('')
+
+const { configuracion } = useConfiguracionNegocio()
+const lectorHabilitado = computed(
+  () => configuracion.value.lectorCodigoBarrasHabilitado
+)
 
 const metodoPago = ref<MetodoPago>('EFECTIVO')
 const recibidoPesos = ref('')
@@ -270,10 +277,15 @@ async function cargar(): Promise<void> {
 
 function agregar(
   presentacion: PresentacionVenta
-): void {
+): boolean {
   if (!caja.value) {
     error.value = 'Debes abrir la caja antes de vender.'
-    return
+    return false
+  }
+
+  if (procesando.value) {
+    error.value = 'Espera a que termine la operación actual.'
+    return false
   }
 
   error.value = ''
@@ -285,7 +297,8 @@ function agregar(
 
   if (existente) {
     if (existente.cantidad >= 999999) {
-      return
+      error.value = 'Se alcanzó el máximo de unidades por artículo.'
+      return false
     }
 
     existente.cantidad += 1
@@ -294,6 +307,25 @@ function agregar(
       presentacion,
       cantidad: 1
     })
+  }
+
+  return true
+}
+
+function agregarDesdeCodigoBarras(presentacionId: number): void {
+  if (!lectorHabilitado.value || seccion.value !== 'VENTAS') return
+
+  const presentacion = catalogo.value.find(
+    item => item.id === presentacionId && item.tipo === 'PRODUCTO'
+  )
+
+  if (!presentacion) {
+    error.value = 'La presentación escaneada ya no está disponible.'
+    return
+  }
+
+  if (agregar(presentacion)) {
+    aviso.value = `${presentacion.nombreProducto} agregado al carrito.`
   }
 }
 
@@ -633,6 +665,13 @@ onMounted(cargar)
 
           <Package :size="20" />
         </div>
+
+        <LectorCodigoBarras
+          v-if="lectorHabilitado"
+          :presentaciones="catalogo"
+          :disabled="!caja || cargando || procesando || mostrarConfirmacion || Boolean(resultadoVenta)"
+          @detectada="agregarDesdeCodigoBarras"
+        />
 
         <div class="busqueda">
           <Search :size="18" />
@@ -1581,6 +1620,10 @@ onMounted(cargar)
     color: #213951;
     font-size: 12px;
   }
+}
+
+.catalogo-panel :deep(.lector-codigo-barras) {
+  margin-bottom: 16px;
 }
 
 .catalogo-lista {
