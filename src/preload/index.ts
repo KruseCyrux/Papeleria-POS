@@ -409,6 +409,17 @@ const posAPI = {
 
   obtenerTicketVenta: (ventaId: number) =>
     ipcRenderer.invoke('tickets:get', ventaId),
+
+// ========================================
+  // REPORTES OPERATIVOS
+  // ========================================
+  obtenerReporteOperativo: (periodo: {
+    desde: string
+    hasta: string
+  }) => ipcRenderer.invoke(
+    'operational:report',
+    periodo
+  ),
 }
 
 // ==========================================

@@ -58,6 +58,11 @@ import type {
   VentaParaTicket
 } from './tickets'
 
+import type {
+  PeriodoOperativo,
+  ReporteOperativo
+} from './reportes-operativos'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -252,6 +257,10 @@ listarVentasParaTicket(): Promise<VentaParaTicket[]>
 obtenerTicketVenta(
   ventaId: number
 ): Promise<TicketVenta>
+
+obtenerReporteOperativo(
+  periodo: PeriodoOperativo
+): Promise<ReporteOperativo>
 }
 
 declare global {
