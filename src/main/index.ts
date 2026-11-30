@@ -85,6 +85,10 @@ import {
   registrarIpcReportesOperativos
 } from './modules/reportes-operativos/reportes-operativos.service'
 
+import {
+  registrarIpcAuditoria
+} from './modules/auditoria/auditoria.service'
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -148,6 +152,9 @@ function registerIpcHandlers(): void {
 
   // Reportes operativos
   registrarIpcReportesOperativos()
+
+  // Auditoría
+  registrarIpcAuditoria()
 }
 
 function createWindow(): void {

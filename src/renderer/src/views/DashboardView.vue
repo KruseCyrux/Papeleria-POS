@@ -15,6 +15,7 @@ import ConfiguracionVisualView from './ConfiguracionVisualView.vue'
 import ConfiguracionView from './ConfiguracionView.vue'
 import TicketsView from './TicketsView.vue'
 import ReportesView from './ReportesView.vue'
+import AuditoriaView from './AuditoriaView.vue'
 
 import {
   LayoutDashboard,
@@ -63,6 +64,7 @@ type Modulo =
   | 'cancelaciones'
   | 'devoluciones'
   | 'tickets'
+  | 'auditoria'
 
 interface ModuloNavegacion {
   id: Modulo
@@ -185,6 +187,14 @@ const modulos: ModuloNavegacion[] = [
   icono: ReceiptText,
   grupo: 'OPERACIONES'
   },
+
+  {
+  id: 'auditoria',
+  titulo: 'Auditoría',
+  icono: ShieldCheck,
+  grupo: 'SISTEMA',
+  soloAdmin: true
+},
 ]
 
 const grupos = [
@@ -565,6 +575,10 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
 
         <ReportesView
           v-else-if="moduloActual === 'reportes'"
+        />
+
+        <AuditoriaView
+          v-else-if="moduloActual === 'auditoria'"
         />
 
         <ConfiguracionView

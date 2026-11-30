@@ -63,6 +63,13 @@ import type {
   ReporteOperativo
 } from './reportes-operativos'
 
+import type {
+  FiltrosAuditoria,
+  OpcionesAuditoria,
+  PaginaAuditoria,
+  PaginaAutorizaciones
+} from './auditoria'
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
 interface AutorizadorInput {
@@ -261,6 +268,16 @@ obtenerTicketVenta(
 obtenerReporteOperativo(
   periodo: PeriodoOperativo
 ): Promise<ReporteOperativo>
+
+obtenerOpcionesAuditoria(): Promise<OpcionesAuditoria>
+
+listarAuditoria(
+  filtros: FiltrosAuditoria
+): Promise<PaginaAuditoria>
+
+listarAutorizaciones(
+  filtros: FiltrosAuditoria
+): Promise<PaginaAutorizaciones>
 }
 
 declare global {

@@ -420,6 +420,34 @@ const posAPI = {
     'operational:report',
     periodo
   ),
+
+  // ========================================
+  // AUDITORÍA Y AUTORIZACIONES
+  // ========================================
+
+  obtenerOpcionesAuditoria: () =>
+    ipcRenderer.invoke('audit:options'),
+
+  listarAuditoria: (filtros: {
+    desde: string
+    hasta: string
+    usuarioId: number | null
+    accion: string
+    pagina: number
+    limite: number
+  }) =>
+    ipcRenderer.invoke('audit:list', filtros),
+
+  listarAutorizaciones: (filtros: {
+    desde: string
+    hasta: string
+    usuarioId: number | null
+    accion: string
+    pagina: number
+    limite: number
+  }) =>
+    ipcRenderer.invoke('audit:authorizations', filtros),
+
 }
 
 // ==========================================
