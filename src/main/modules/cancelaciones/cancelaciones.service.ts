@@ -1,4 +1,4 @@
-import { scryptSync, timingSafeEqual } from 'node:crypto'
+import { verificarCredencialesAdministrador } from '../auth/auth.service'
 import { ipcMain } from 'electron'
 import { getDatabase } from '../../database'
 import { obtenerSesion } from '../auth/session.service'
@@ -44,13 +44,6 @@ interface MovimientoOriginal {
   venta_detalle_id: number
 }
 
-interface UsuarioFila {
-  id: number
-  username: string
-  password_hash: string
-  activo: number
-}
-
 interface SesionOperador {
   id: number
   rolActivo: string
@@ -63,67 +56,11 @@ const intentos = new Map<number, {
   bloqueadoHasta: number
 }>()
 
+// Una sola verificación de autorización por ventana a la vez.
+const autorizacionesEnCurso = new Set<number>()
+
 function db(): Sqlite {
   return getDatabase()
-}
-
-function verificarPassword(
-  password: string,
-  almacenado: string
-): boolean {
-  // Compatibilidad con el formato:
-  // scrypt$16384$8$1$saltHex$hashHex
-  const partes = almacenado.split('$')
-
-  if (
-    partes.length !== 6 ||
-    partes[0] !== 'scrypt' ||
-    partes[1] !== '16384' ||
-    partes[2] !== '8' ||
-    partes[3] !== '1'
-  ) {
-    return false
-  }
-
-  const salt = partes[4]
-  const hashHex = partes[5]
-
-  if (
-    !/^[0-9a-f]{32}$/i.test(salt) ||
-    !/^[0-9a-f]{128}$/i.test(hashHex)
-  ) {
-    return false
-  }
-
-  const esperado = Buffer.from(hashHex, 'hex')
-
-  // Admitimos las dos codificaciones usadas
-  // en los servicios anteriores. No se modifica
-  // ningún hash guardado.
-  const candidatos: Array<string | Buffer> = [
-    salt,
-    Buffer.from(salt, 'hex')
-  ]
-
-  for (const candidato of candidatos) {
-    const resultado = scryptSync(
-      password,
-      candidato,
-      64,
-      {
-        N: 16384,
-        r: 8,
-        p: 1,
-        maxmem: 64 * 1024 * 1024
-      }
-    )
-
-    if (timingSafeEqual(resultado, esperado)) {
-      return true
-    }
-  }
-
-  return false
 }
 
 function comprobarIntentos(contenidoId: number): void {
@@ -180,6 +117,7 @@ function validarSolicitud(
 ): void {
   if (
     !entrada ||
+    typeof entrada !== 'object' ||
     !Number.isSafeInteger(entrada.ventaId) ||
     entrada.ventaId < 1
   ) {
@@ -204,6 +142,7 @@ function validarSolicitud(
 
   if (
     !entrada.autorizador ||
+    typeof entrada.autorizador !== 'object' ||
     typeof entrada.autorizador.username !== 'string' ||
     typeof entrada.autorizador.password !== 'string'
   ) {
@@ -213,53 +152,50 @@ function validarSolicitud(
   }
 }
 
-function obtenerAutorizador(
+async function obtenerAutorizador(
   contenidoId: number,
   username: string,
   password: string
-): UsuarioFila {
+): Promise<{ id: number; username: string }> {
   comprobarIntentos(contenidoId)
 
-  if (
-    username.length < 1 ||
-    username.length > 100 ||
-    password.length < 1 ||
-    password.length > 128
-  ) {
-    registrarFallo(contenidoId)
-    throw new Error('Credenciales de autorización inválidas.')
+  if (autorizacionesEnCurso.has(contenidoId)) {
+    throw new Error('Ya existe una autorización en proceso.')
   }
 
-  const usuario = db().prepare(`
-    SELECT
-      u.id,
-      u.username,
-      u.password_hash,
-      u.activo
-    FROM usuarios u
-    WHERE u.username = ?
-      AND u.activo = 1
-      AND EXISTS (
-        SELECT 1
-        FROM usuario_roles r
-        WHERE r.usuario_id = u.id
-          AND r.rol = 'ADMINISTRADOR'
-      )
-  `).get(username.trim()) as UsuarioFila | undefined
+  autorizacionesEnCurso.add(contenidoId)
 
-  if (
-    !usuario ||
-    !verificarPassword(password, usuario.password_hash)
-  ) {
-    registrarFallo(contenidoId)
-    throw new Error(
-      'No se pudo verificar al Administrador.'
+  try {
+    if (
+      username.trim().length < 1 ||
+      username.length > 100 ||
+      password.length < 1 ||
+      Buffer.byteLength(password, 'utf8') > 1024
+    ) {
+      registrarFallo(contenidoId)
+      throw new Error('Credenciales de autorización inválidas.')
+    }
+
+    const autorizado = await verificarCredencialesAdministrador(
+      username.trim(),
+      password
     )
+
+    if (!autorizado) {
+      registrarFallo(contenidoId)
+      throw new Error('No se pudo verificar al Administrador.')
+    }
+
+    // Sin estado de privilegios reutilizable en el renderer.
+    intentos.delete(contenidoId)
+
+    return {
+      id: autorizado.id,
+      username: autorizado.username
+    }
+  } finally {
+    autorizacionesEnCurso.delete(contenidoId)
   }
-
-  intentos.delete(contenidoId)
-
-  return usuario
 }
 
 function efectivoEsperado(sesionId: number): bigint {
@@ -409,20 +345,47 @@ function transaccion<T>(accion: () => T): T {
   }
 }
 
-function cancelarVenta(
+async function cancelarVenta(
   contenidoId: number,
   entrada: SolicitudCancelacion
 ) {
   const operador = operadorRequerido(contenidoId)
   validarSolicitud(entrada)
 
-  const autorizador = obtenerAutorizador(
+  const autorizador = await obtenerAutorizador(
     contenidoId,
     entrada.autorizador.username,
     entrada.autorizador.password
   )
 
+  // La verificación de la contraseña es asíncrona:
+  // revalidar la sesión antes de ejecutar la cancelación.
+  const vigente = operadorRequerido(contenidoId)
+
+  if (
+    vigente.id !== operador.id ||
+    vigente.rolActivo !== operador.rolActivo
+  ) {
+    throw new Error('La sesión cambió durante la autorización.')
+  }
+
   return transaccion(() => {
+    // Comprobar nuevamente el rol del autorizador dentro
+    // de la misma transacción que registra la cancelación.
+    const administradorVigente = db().prepare(`
+      SELECT u.id
+      FROM usuarios u
+      INNER JOIN usuario_roles r ON r.usuario_id = u.id
+      WHERE u.id = ?
+        AND u.activo = 1
+        AND r.rol = 'ADMINISTRADOR'
+      LIMIT 1
+    `).get(autorizador.id)
+
+    if (!administradorVigente) {
+      throw new Error('La autorización administrativa dejó de ser válida.')
+    }
+
     const venta = db().prepare(`
       SELECT
         id,

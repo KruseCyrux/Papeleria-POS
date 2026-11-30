@@ -21,14 +21,60 @@ interface EstadoIntentos {
 const sesiones = new Map<number, SesionActiva>()
 const intentos = new Map<number, EstadoIntentos>()
 
+// Permite invalidar respuestas de operaciones
+// de autenticación que siguen pendientes.
+const generaciones = new Map<number, number>()
+
 const MAX_INTENTOS = 5
 const BLOQUEO_MS = 5 * 60 * 1000
 
-function obtenerEstadoIntentos(id: number): EstadoIntentos {
+// ==========================================
+// CONTROL DE OPERACIONES ASÍNCRONAS
+// ==========================================
+
+function nuevaGeneracion(
+  webContentsId: number
+): number {
+  const siguiente =
+    (generaciones.get(webContentsId) ?? 0) + 1
+
+  generaciones.set(webContentsId, siguiente)
+
+  return siguiente
+}
+
+function generacionVigente(
+  webContentsId: number,
+  generacion: number
+): boolean {
+  return generaciones.get(webContentsId) === generacion
+}
+
+function exigirGeneracionVigente(
+  webContentsId: number,
+  generacion: number
+): void {
+  if (!generacionVigente(webContentsId, generacion)) {
+    throw new Error(
+      'La sesión cambió durante la operación. Intenta nuevamente.'
+    )
+  }
+}
+
+// ==========================================
+// CONTROL DE INTENTOS
+// ==========================================
+
+function obtenerEstadoIntentos(
+  id: number
+): EstadoIntentos {
   const actual = intentos.get(id)
 
   if (!actual) {
-    return { fallos: 0, bloqueadoHasta: 0 }
+    return {
+      fallos: 0,
+      bloqueadoHasta: 0
+    }
   }
 
   if (
@@ -36,7 +82,11 @@ function obtenerEstadoIntentos(id: number): EstadoIntentos {
     actual.bloqueadoHasta <= Date.now()
   ) {
     intentos.delete(id)
-    return { fallos: 0, bloqueadoHasta: 0 }
+
+    return {
+      fallos: 0,
+      bloqueadoHasta: 0
+    }
   }
 
   return actual
@@ -69,8 +119,32 @@ function limpiarIntentos(id: number): void {
   intentos.delete(id)
 }
 
-function rolInicial(roles: RolUsuario[]): RolUsuario {
-  // Menor privilegio si la cuenta tiene ambos roles.
+// ==========================================
+// VALIDACIÓN DE ROLES
+// ==========================================
+
+function esRolUsuario(
+  valor: unknown
+): valor is RolUsuario {
+  return (
+    valor === 'ADMINISTRADOR' ||
+    valor === 'CAJERO'
+  )
+}
+
+function normalizarRoles(
+  valores: readonly unknown[]
+): RolUsuario[] {
+  return [
+    ...new Set(
+      valores.filter(esRolUsuario)
+    )
+  ]
+}
+
+function rolInicial(
+  roles: RolUsuario[]
+): RolUsuario {
   if (roles.includes('CAJERO')) {
     return 'CAJERO'
   }
@@ -79,8 +153,40 @@ function rolInicial(roles: RolUsuario[]): RolUsuario {
     return 'ADMINISTRADOR'
   }
 
-  throw new Error('El usuario no tiene roles asignados.')
+  throw new Error(
+    'El usuario no tiene roles asignados.'
+  )
 }
+
+// ==========================================
+// VALIDACIÓN DE CREDENCIALES
+// ==========================================
+
+function credencialesValidas(
+  datos: unknown
+): datos is {
+  username: string
+  password: string
+} {
+  if (!datos || typeof datos !== 'object') {
+    return false
+  }
+
+  const valor = datos as Record<string, unknown>
+
+  return (
+    typeof valor.username === 'string' &&
+    valor.username.trim().length > 0 &&
+    valor.username.length <= 100 &&
+    typeof valor.password === 'string' &&
+    valor.password.length > 0 &&
+    valor.password.length <= 1024
+  )
+}
+
+// ==========================================
+// CONSULTAR Y REVALIDAR SESIÓN
+// ==========================================
 
 export function obtenerSesion(
   webContentsId: number
@@ -92,7 +198,11 @@ export function obtenerSesion(
   const db = getDatabase()
 
   const usuario = db.prepare(`
-    SELECT id, nombre, username, activo
+    SELECT
+      id,
+      nombre,
+      username,
+      activo
     FROM usuarios
     WHERE id = ?
     LIMIT 1
@@ -104,7 +214,7 @@ export function obtenerSesion(
   } | undefined
 
   if (!usuario || usuario.activo !== 1) {
-    sesiones.delete(webContentsId)
+    limpiarSesion(webContentsId)
     return null
   }
 
@@ -112,12 +222,19 @@ export function obtenerSesion(
     SELECT rol
     FROM usuario_roles
     WHERE usuario_id = ?
-  `).all(usuario.id) as Array<{ rol: RolUsuario }>
+  `).all(usuario.id) as Array<{
+    rol: unknown
+  }>
 
-  const roles = filasRoles.map((fila) => fila.rol)
+  const roles = normalizarRoles(
+    filasRoles.map(fila => fila.rol)
+  )
 
-  if (!roles.includes(sesion.rolActivo)) {
-    sesiones.delete(webContentsId)
+  if (
+    roles.length === 0 ||
+    !roles.includes(sesion.rolActivo)
+  ) {
+    limpiarSesion(webContentsId)
     return null
   }
 
@@ -129,10 +246,20 @@ export function obtenerSesion(
     rolActivo: sesion.rolActivo
   }
 
-  sesiones.set(webContentsId, actualizada)
+  sesiones.set(
+    webContentsId,
+    actualizada
+  )
 
-  return actualizada
+  return {
+    ...actualizada,
+    roles: [...actualizada.roles]
+  }
 }
+
+// ==========================================
+// EXIGIR ROL ACTIVO
+// ==========================================
 
 export function exigirRol(
   webContentsId: number,
@@ -141,7 +268,9 @@ export function exigirRol(
   const sesion = obtenerSesion(webContentsId)
 
   if (!sesion) {
-    throw new Error('Debes iniciar sesión.')
+    throw new Error(
+      'Debes iniciar sesión.'
+    )
   }
 
   if (sesion.rolActivo !== rolRequerido) {
@@ -153,38 +282,126 @@ export function exigirRol(
   return sesion
 }
 
-export function limpiarSesion(webContentsId: number): void {
+// ==========================================
+// CERRAR / INVALIDAR SESIÓN
+// ==========================================
+
+export function limpiarSesion(
+  webContentsId: number
+): void {
+  nuevaGeneracion(webContentsId)
   sesiones.delete(webContentsId)
-  intentos.delete(webContentsId)
+
+  // No eliminamos los intentos fallidos.
+  // Un cierre de sesión no debe quitar el bloqueo.
 }
 
+// ==========================================
+// REGISTRO DE CAMBIO DE PERFIL
+// ==========================================
+
+function registrarCambioPerfil(
+  usuarioId: number,
+  rolAnterior: RolUsuario,
+  rolNuevo: RolUsuario
+): void {
+  const db = getDatabase()
+
+  db.exec('BEGIN IMMEDIATE')
+
+  try {
+    db.prepare(`
+      INSERT INTO auditoria (
+        usuario_id,
+        accion,
+        entidad,
+        entidad_id,
+        datos_anteriores,
+        datos_nuevos,
+        fecha
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      usuarioId,
+      'CAMBIAR_PERFIL',
+      'usuarios',
+      usuarioId,
+      JSON.stringify({
+        rolActivo: rolAnterior
+      }),
+      JSON.stringify({
+        rolActivo: rolNuevo
+      }),
+      new Date().toISOString()
+    )
+
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+// ==========================================
+// CANALES IPC
+// ==========================================
+
 export function registrarIpcSesiones(): void {
+  // ----------------------------------------
   // INICIAR SESIÓN
-  ipcMain.handle('auth:login', async (event, datos) => {
-    const id = event.sender.id
+  // ----------------------------------------
 
-    comprobarBloqueo(id)
+  ipcMain.handle(
+    'auth:login',
+    async (event, datos: unknown) => {
+      const id = event.sender.id
 
-    if (
-      !datos ||
-      typeof datos.username !== 'string' ||
-      typeof datos.password !== 'string'
-    ) {
-      registrarFallo(id)
-      throw new Error('Credenciales inválidas.')
-    }
+      comprobarBloqueo(id)
 
-    // No conservar la sesión anterior si se inicia
-    // otro intento de autenticación.
-    sesiones.delete(id)
+      // Invalidar las solicitudes previas y
+      // cerrar cualquier sesión anterior.
+      const generacion = nuevaGeneracion(id)
 
-    try {
-      const usuario = await iniciarSesion({
-        username: datos.username,
-        password: datos.password
-      })
+      sesiones.delete(id)
 
-      const roles = usuario.roles as RolUsuario[]
+      if (!credencialesValidas(datos)) {
+        registrarFallo(id)
+
+        throw new Error(
+          'Usuario o contraseña incorrectos.'
+        )
+      }
+
+      let usuario: Awaited<
+        ReturnType<typeof iniciarSesion>
+      >
+
+      try {
+        usuario = await iniciarSesion({
+          username: datos.username.trim(),
+          password: datos.password
+        })
+      } catch {
+        exigirGeneracionVigente(
+          id,
+          generacion
+        )
+
+        registrarFallo(id)
+
+        throw new Error(
+          'Usuario o contraseña incorrectos.'
+        )
+      }
+
+      exigirGeneracionVigente(
+        id,
+        generacion
+      )
+
+      const roles = normalizarRoles(
+        usuario.roles
+      )
 
       const sesion: SesionActiva = {
         id: usuario.id,
@@ -195,149 +412,196 @@ export function registrarIpcSesiones(): void {
       }
 
       sesiones.set(id, sesion)
+
+      // Revalidar que la cuenta no haya sido
+      // desactivada durante el inicio de sesión.
+      const vigente = obtenerSesion(id)
+
+      if (!vigente) {
+        throw new Error(
+          'La cuenta ya no está disponible.'
+        )
+      }
+
       limpiarIntentos(id)
 
-      return sesion
-    } catch {
-      registrarFallo(id)
-      throw new Error('Usuario o contraseña incorrectos.')
+      return vigente
     }
-  })
+  )
 
+  // ----------------------------------------
   // CONSULTAR SESIÓN
-  ipcMain.handle('auth:session', (event) => {
-    return obtenerSesion(event.sender.id)
-  })
+  // ----------------------------------------
 
+  ipcMain.handle(
+    'auth:session',
+    event => obtenerSesion(event.sender.id)
+  )
+
+  // ----------------------------------------
   // CERRAR SESIÓN
-  ipcMain.handle('auth:logout', (event) => {
-    limpiarSesion(event.sender.id)
-    return { ok: true }
-  })
+  // ----------------------------------------
 
-  // CAMBIAR PERFIL ACTIVO
-  ipcMain.handle('auth:change-role', async (event, datos) => {
-    const id = event.sender.id
-    const sesion = obtenerSesion(id)
+  ipcMain.handle(
+    'auth:logout',
+    event => {
+      limpiarSesion(event.sender.id)
 
-    if (!sesion) {
-      throw new Error(
-        'La sesión ha expirado. Inicia sesión nuevamente.'
-      )
+      return {
+        ok: true
+      }
     }
+  )
 
-    if (
-      !datos ||
-      (datos.rol !== 'ADMINISTRADOR' &&
-        datos.rol !== 'CAJERO')
-    ) {
-      throw new Error('Perfil solicitado no válido.')
-    }
+  // ----------------------------------------
+  // CAMBIAR ROL ACTIVO
+  // ----------------------------------------
 
-    const nuevoRol = datos.rol as RolUsuario
+  ipcMain.handle(
+    'auth:change-role',
+    async (event, datos: unknown) => {
+      const id = event.sender.id
+      const sesion = obtenerSesion(id)
 
-    if (!sesion.roles.includes(nuevoRol)) {
-      throw new Error(
-        'Tu cuenta no tiene asignado este perfil.'
-      )
-    }
-
-    if (sesion.rolActivo === nuevoRol) {
-      return sesion
-    }
-
-    // Para elevar de Cajero a Administrador
-    // siempre se verifica la contraseña.
-    if (nuevoRol === 'ADMINISTRADOR') {
-      comprobarBloqueo(id)
-
-      if (
-        typeof datos.password !== 'string' ||
-        datos.password.length === 0
-      ) {
-        throw new Error('Introduce tu contraseña.')
+      if (!sesion) {
+        throw new Error(
+          'La sesión ha expirado. Inicia sesión nuevamente.'
+        )
       }
 
-      try {
-        const verificado = await iniciarSesion({
-          username: sesion.username,
-          password: datos.password
-        })
+      if (!datos || typeof datos !== 'object') {
+        throw new Error(
+          'Perfil solicitado no válido.'
+        )
+      }
+
+      const entrada = datos as Record<string, unknown>
+
+      if (!esRolUsuario(entrada.rol)) {
+        throw new Error(
+          'Perfil solicitado no válido.'
+        )
+      }
+
+      const nuevoRol = entrada.rol
+
+      if (!sesion.roles.includes(nuevoRol)) {
+        throw new Error(
+          'Tu cuenta no tiene asignado este perfil.'
+        )
+      }
+
+      if (sesion.rolActivo === nuevoRol) {
+        return sesion
+      }
+
+      if (nuevoRol === 'ADMINISTRADOR') {
+        comprobarBloqueo(id)
 
         if (
-          verificado.id !== sesion.id ||
-          !verificado.roles.includes('ADMINISTRADOR')
+          typeof entrada.password !== 'string' ||
+          entrada.password.length === 0 ||
+          entrada.password.length > 1024
         ) {
-          throw new Error('Verificación incorrecta.')
+          throw new Error(
+            'Introduce una contraseña válida.'
+          )
         }
+      }
 
-        limpiarIntentos(id)
-      } catch {
-        registrarFallo(id)
+      // Invalidar cambios de perfil anteriores
+      // que todavía estén en proceso.
+      const generacion = nuevaGeneracion(id)
+
+      // --------------------------------------
+      // VERIFICACIÓN PARA ADMINISTRADOR
+      // --------------------------------------
+
+      if (nuevoRol === 'ADMINISTRADOR') {
+        try {
+          const verificado = await iniciarSesion({
+            username: sesion.username,
+            password: entrada.password as string
+          })
+
+          exigirGeneracionVigente(
+            id,
+            generacion
+          )
+
+          if (
+            verificado.id !== sesion.id ||
+            !verificado.roles.includes('ADMINISTRADOR')
+          ) {
+            throw new Error(
+              'Credenciales incorrectas.'
+            )
+          }
+        } catch (error) {
+          exigirGeneracionVigente(
+            id,
+            generacion
+          )
+
+          registrarFallo(id)
+
+          throw new Error(
+            'No se pudo verificar la contraseña.'
+          )
+        }
+      }
+
+      // --------------------------------------
+      // REVALIDACIÓN DE SESIÓN
+      // --------------------------------------
+
+      exigirGeneracionVigente(
+        id,
+        generacion
+      )
+
+      const vigente = obtenerSesion(id)
+
+      if (
+        !vigente ||
+        vigente.id !== sesion.id ||
+        vigente.rolActivo !== sesion.rolActivo ||
+        !vigente.roles.includes(nuevoRol)
+      ) {
         throw new Error(
-          'No se pudo verificar la contraseña.'
+          'La sesión cambió. Vuelve a intentar.'
         )
       }
-    }
 
-    // Comprobar la sesión nuevamente después
-    // de la operación asíncrona.
-    const vigente = obtenerSesion(id)
+      // --------------------------------------
+      // REGISTRO DE AUDITORÍA
+      // --------------------------------------
 
-    if (
-      !vigente ||
-      vigente.id !== sesion.id ||
-      vigente.rolActivo !== sesion.rolActivo ||
-      !vigente.roles.includes(nuevoRol)
-    ) {
-      throw new Error(
-        'La sesión cambió. Vuelve a intentar.'
-      )
-    }
-
-    const db = getDatabase()
-
-    db.exec('BEGIN IMMEDIATE')
-
-    try {
-      db.prepare(`
-        INSERT INTO auditoria (
-          usuario_id,
-          accion,
-          entidad,
-          entidad_id,
-          datos_anteriores,
-          datos_nuevos,
-          fecha
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(
+      registrarCambioPerfil(
         vigente.id,
-        'CAMBIAR_PERFIL',
-        'usuarios',
-        vigente.id,
-        JSON.stringify({
-          rolActivo: vigente.rolActivo
-        }),
-        JSON.stringify({
-          rolActivo: nuevoRol
-        }),
-        new Date().toISOString()
+        vigente.rolActivo,
+        nuevoRol
       )
 
-      db.exec('COMMIT')
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
+      // --------------------------------------
+      // ACTUALIZACIÓN DE SESIÓN
+      // --------------------------------------
+
+      const actualizada: SesionActiva = {
+        ...vigente,
+        rolActivo: nuevoRol
+      }
+
+      sesiones.set(id, actualizada)
+
+      // Se elimina el bloqueo únicamente
+      // después de verificar correctamente
+      // las credenciales administrativas.
+      if (nuevoRol === 'ADMINISTRADOR') {
+        limpiarIntentos(id)
+      }
+
+      return actualizada
     }
-
-    const sesionActualizada: SesionActiva = {
-      ...vigente,
-      rolActivo: nuevoRol
-    }
-
-    sesiones.set(id, sesionActualizada)
-
-    return sesionActualizada
-  })
+  )
 }
