@@ -1,3 +1,4 @@
+
 import {
   randomBytes,
   scrypt as scryptCallback,
@@ -227,25 +228,51 @@ async function verificarPassword(
     return false
   }
 
-  const salt = Buffer.from(saltHex, 'hex')
+  // ========================================
+  // COMPATIBILIDAD CON HASHES ANTERIORES
+  // ========================================
+
   const hashOriginal = Buffer.from(hashHex, 'hex')
 
-  const hashCalculado = (await scrypt(
-    password,
-    salt,
-    hashOriginal.length,
-    {
-      N,
-      r,
-      p,
-      maxmem: SCRYPT_MAXMEM
-    }
-  )) as Buffer
+  // Admitimos las dos codificaciones utilizadas
+  // anteriormente:
+  //
+  // 1. Sal decodificada desde hexadecimal.
+  // 2. Sal utilizada como texto hexadecimal.
+  //
+  // No modificamos ningún hash almacenado.
 
-  return timingSafeEqual(
-    hashOriginal,
-    hashCalculado
-  )
+  const candidatos: Array<Buffer | string> = [
+    Buffer.from(saltHex, 'hex'),
+    saltHex
+  ]
+
+  let coincide = false
+
+  for (const salt of candidatos) {
+    const hashCalculado = (await scrypt(
+      password,
+      salt,
+      hashOriginal.length,
+      {
+        N,
+        r,
+        p,
+        maxmem: SCRYPT_MAXMEM
+      }
+    )) as Buffer
+
+    if (
+      timingSafeEqual(
+        hashOriginal,
+        hashCalculado
+      )
+    ) {
+      coincide = true
+    }
+  }
+
+  return coincide
 }
 
 // ==========================================

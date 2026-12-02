@@ -1,4 +1,4 @@
-import { verificarCredencialesAdministrador } from '../auth/auth.service'
+import { ejecutarConAutorizacion } from '../security/autorizacion-operaciones.service'
 import { ipcMain } from 'electron'
 import { getDatabase } from '../../database'
 import { obtenerSesion } from '../auth/session.service'
@@ -51,45 +51,8 @@ interface SesionOperador {
 
 type Sqlite = ReturnType<typeof getDatabase>
 
-const intentos = new Map<number, {
-  fallos: number
-  bloqueadoHasta: number
-}>()
-
-// Una sola verificación de autorización por ventana a la vez.
-const autorizacionesEnCurso = new Set<number>()
-
 function db(): Sqlite {
   return getDatabase()
-}
-
-function comprobarIntentos(contenidoId: number): void {
-  const estado = intentos.get(contenidoId)
-  if (!estado) return
-
-  if (estado.bloqueadoHasta > Date.now()) {
-    throw new Error(
-      'Demasiados intentos de autorización. Intenta más tarde.'
-    )
-  }
-
-  if (
-    estado.bloqueadoHasta !== 0 &&
-    estado.bloqueadoHasta <= Date.now()
-  ) {
-    intentos.delete(contenidoId)
-  }
-}
-
-function registrarFallo(contenidoId: number): void {
-  const anterior = intentos.get(contenidoId)
-  const fallos = (anterior?.fallos ?? 0) + 1
-
-  intentos.set(contenidoId, {
-    fallos,
-    bloqueadoHasta:
-      fallos >= 5 ? Date.now() + 5 * 60_000 : 0
-  })
 }
 
 function operadorRequerido(
@@ -149,52 +112,6 @@ function validarSolicitud(
     throw new Error(
       'Se necesita autorización administrativa.'
     )
-  }
-}
-
-async function obtenerAutorizador(
-  contenidoId: number,
-  username: string,
-  password: string
-): Promise<{ id: number; username: string }> {
-  comprobarIntentos(contenidoId)
-
-  if (autorizacionesEnCurso.has(contenidoId)) {
-    throw new Error('Ya existe una autorización en proceso.')
-  }
-
-  autorizacionesEnCurso.add(contenidoId)
-
-  try {
-    if (
-      username.trim().length < 1 ||
-      username.length > 100 ||
-      password.length < 1 ||
-      Buffer.byteLength(password, 'utf8') > 1024
-    ) {
-      registrarFallo(contenidoId)
-      throw new Error('Credenciales de autorización inválidas.')
-    }
-
-    const autorizado = await verificarCredencialesAdministrador(
-      username.trim(),
-      password
-    )
-
-    if (!autorizado) {
-      registrarFallo(contenidoId)
-      throw new Error('No se pudo verificar al Administrador.')
-    }
-
-    // Sin estado de privilegios reutilizable en el renderer.
-    intentos.delete(contenidoId)
-
-    return {
-      id: autorizado.id,
-      username: autorizado.username
-    }
-  } finally {
-    autorizacionesEnCurso.delete(contenidoId)
   }
 }
 
@@ -349,42 +266,17 @@ async function cancelarVenta(
   contenidoId: number,
   entrada: SolicitudCancelacion
 ) {
-  const operador = operadorRequerido(contenidoId)
+  operadorRequerido(contenidoId)
   validarSolicitud(entrada)
 
-  const autorizador = await obtenerAutorizador(
+  return ejecutarConAutorizacion(
     contenidoId,
-    entrada.autorizador.username,
-    entrada.autorizador.password
-  )
-
-  // La verificación de la contraseña es asíncrona:
-  // revalidar la sesión antes de ejecutar la cancelación.
-  const vigente = operadorRequerido(contenidoId)
-
-  if (
-    vigente.id !== operador.id ||
-    vigente.rolActivo !== operador.rolActivo
-  ) {
-    throw new Error('La sesión cambió durante la autorización.')
-  }
-
-  return transaccion(() => {
-    // Comprobar nuevamente el rol del autorizador dentro
-    // de la misma transacción que registra la cancelación.
-    const administradorVigente = db().prepare(`
-      SELECT u.id
-      FROM usuarios u
-      INNER JOIN usuario_roles r ON r.usuario_id = u.id
-      WHERE u.id = ?
-        AND u.activo = 1
-        AND r.rol = 'ADMINISTRADOR'
-      LIMIT 1
-    `).get(autorizador.id)
-
-    if (!administradorVigente) {
-      throw new Error('La autorización administrativa dejó de ser válida.')
-    }
+    entrada.autorizador,
+    ({ solicitanteId, administradorId, validarVigencia }) =>
+      transaccion(() => {
+        validarVigencia()
+        const operador = { id: solicitanteId }
+        const autorizador = { id: administradorId }
 
     const venta = db().prepare(`
       SELECT
@@ -702,7 +594,8 @@ async function cancelarVenta(
       devolucionId,
       reembolsoCentavos: venta.total_centavos
     }
-  })
+      })
+  )
 }
 
 export function registrarIpcCancelaciones(): void {

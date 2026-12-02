@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import { getDatabase } from '../../database'
 import { obtenerSesion } from '../auth/session.service'
-import { verificarCredencialesAdministrador } from '../auth/auth.service'
+import { ejecutarConAutorizacion } from '../security/autorizacion-operaciones.service'
 
 type Metodo = 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'
 
@@ -51,14 +51,6 @@ interface MovimientoOriginal {
   cantidad_delta: number
   costo_total_micro: number | null
 }
-
-const intentos = new Map<number, {
-  fallos: number
-  bloqueadoHasta: number
-}>()
-const autorizacionesEnCurso = new Set<number>()
-const MAX_INTENTOS = 5
-const BLOQUEO_MS = 5 * 60_000
 
 function db() {
   return getDatabase()
@@ -121,97 +113,6 @@ function sesionRequerida(webContentsId: number): number {
   }
 
   return sesion.id
-}
-
-// ==========================================
-// VERIFICACIÓN ADMINISTRATIVA
-// ==========================================
-
-function comprobarIntentos(webContentsId: number): void {
-  const previo = intentos.get(webContentsId)
-  if (!previo) return
-
-  if (previo.bloqueadoHasta > Date.now()) {
-    throw new Error(
-      'Demasiados intentos de autorización. Intenta más tarde.'
-    )
-  }
-
-  if (
-    previo.bloqueadoHasta !== 0 &&
-    previo.bloqueadoHasta <= Date.now()
-  ) {
-    intentos.delete(webContentsId)
-  }
-}
-
-function registrarFallo(webContentsId: number): void {
-  const previo = intentos.get(webContentsId)
-  const fallos = (previo?.fallos ?? 0) + 1
-
-  intentos.set(webContentsId, {
-    fallos: fallos >= MAX_INTENTOS ? 0 : fallos,
-    bloqueadoHasta: fallos >= MAX_INTENTOS
-      ? Date.now() + BLOQUEO_MS
-      : 0
-  })
-}
-
-async function verificarAdministrador(
-  webContentsId: number,
-  username: string,
-  password: string
-): Promise<number> {
-  comprobarIntentos(webContentsId)
-
-  if (
-    !username.trim() ||
-    username.length > 100 ||
-    !password ||
-    Buffer.byteLength(password, 'utf8') > 1024
-  ) {
-    registrarFallo(webContentsId)
-    throw new Error('Credenciales de autorización inválidas.')
-  }
-
-  const administrador = await verificarCredencialesAdministrador(
-    username.trim(),
-    password
-  )
-
-  if (!administrador) {
-    registrarFallo(webContentsId)
-    throw new Error('No se pudo verificar al Administrador.')
-  }
-
-  // Se limpia solo después de la operación exitosa;
-  // una verificación correcta no evita las validaciones
-  // de sesión, rol, venta o inventario.
-  return administrador.id
-}
-
-function exigirAutorizadorVigente(
-  administradorId: number
-): void {
-  const administrador = db().prepare(`
-    SELECT u.id
-    FROM usuarios u
-    WHERE u.id = ?
-      AND u.activo = 1
-      AND EXISTS (
-        SELECT 1
-        FROM usuario_roles r
-        WHERE r.usuario_id = u.id
-          AND r.rol = 'ADMINISTRADOR'
-      )
-    LIMIT 1
-  `).get(administradorId)
-
-  if (!administrador) {
-    throw new Error(
-      'La autorización administrativa dejó de ser válida.'
-    )
-  }
 }
 
 // ==========================================
@@ -494,38 +395,16 @@ async function registrarDevolucion(
   webContentsId: number,
   entrada: Solicitud
 ) {
-  const solicitanteId = sesionRequerida(webContentsId)
+  sesionRequerida(webContentsId)
   validarSolicitud(entrada)
 
-  // El candado cubre verificación asíncrona y transacción.
-  // Impide iniciar otra devolución desde esta misma ventana
-  // mientras aún se comprueban las credenciales.
-  if (autorizacionesEnCurso.has(webContentsId)) {
-    throw new Error('Ya existe una devolución en proceso.')
-  }
-
-  comprobarIntentos(webContentsId)
-  autorizacionesEnCurso.add(webContentsId)
-
-  try {
-    const adminId = await verificarAdministrador(
-      webContentsId,
-      entrada.autorizador.username.trim(),
-      entrada.autorizador.password
-    )
-
-    // La sesión podría haber cambiado mientras se
-    // ejecutaba la verificación asíncrona.
-    if (sesionRequerida(webContentsId) !== solicitanteId) {
-      throw new Error('La sesión cambió durante la autorización.')
-    }
-
-    const resultado = transaccion(() => {
-      // Verificaciones definitivas antes de cualquier escritura.
-      if (sesionRequerida(webContentsId) !== solicitanteId) {
-        throw new Error('La sesión cambió durante la devolución.')
-      }
-      exigirAutorizadorVigente(adminId)
+  return ejecutarConAutorizacion(
+    webContentsId,
+    entrada.autorizador,
+    ({ solicitanteId, administradorId, validarVigencia }) =>
+      transaccion(() => {
+        validarVigencia()
+        const adminId = administradorId
 
       const venta = db().prepare(`
       SELECT
@@ -900,13 +779,8 @@ async function registrarDevolucion(
         metodo,
         importeCentavos: importeTotal
       }
-    })
-
-    intentos.delete(webContentsId)
-    return resultado
-  } finally {
-    autorizacionesEnCurso.delete(webContentsId)
-  }
+      })
+  )
 }
 
 export function registrarIpcDevoluciones(): void {

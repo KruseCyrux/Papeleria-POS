@@ -43,6 +43,22 @@ function nuevaGeneracion(
   return siguiente
 }
 
+
+/**
+ * Identifica la generación actual de la sesión.
+ *
+ * Cambia al iniciar sesión, cerrar sesión
+ * o solicitar un cambio de rol.
+ *
+ * Permite invalidar autorizaciones pendientes,
+ * incluso cuando vuelve a ingresar el mismo usuario.
+ */
+export function obtenerVersionSesion(
+  webContentsId: number
+): number {
+  return generaciones.get(webContentsId) ?? 0
+}
+
 function generacionVigente(
   webContentsId: number,
   generacion: number
