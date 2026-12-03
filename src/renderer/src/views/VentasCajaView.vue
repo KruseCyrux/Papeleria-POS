@@ -1,6 +1,11 @@
-
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  ref,
+  watch
+} from 'vue'
 
 import {
   ShoppingCart,
@@ -22,7 +27,7 @@ import {
 
 import ControlCajaPanel from '../components/ControlCajaPanel.vue'
 import LectorCodigoBarras from '../components/LectorCodigoBarras.vue'
-import { useConfiguracionNegocio } from '../composables/useConfiguraciónNegocio'
+import { useConfiguracionNegocio } from '../composables/useConfiguraciónNegocio.ts'
 
 import type {
   ConfirmarVentaInput,
@@ -33,6 +38,12 @@ import type {
   ResumenVenta,
   SesionCaja
 } from '../types/ventas-caja'
+
+import AvisosOperacion from '../components/AvisosOperacion.vue'
+
+import {
+  useAtajosVentas
+} from '../composables/useAtajosVentas'
 
 // ==========================================
 // TIPOS Y PROPIEDADES
@@ -62,6 +73,9 @@ const ventas = ref<ResumenVenta[]>([])
 
 const carrito = ref<LineaCarrito[]>([])
 const busqueda = ref('')
+const inputBusqueda = ref<HTMLInputElement | null>(null)
+
+const lectorContenedor = ref<HTMLElement | null>(null)
 
 const { configuracion } = useConfiguracionNegocio()
 const lectorHabilitado = computed(
@@ -86,6 +100,57 @@ const resultadoVenta = ref<ResultadoVenta | null>(null)
 const resultadoCierre = ref<ResultadoCierreCaja | null>(null)
 
 // ==========================================
+// EXPERIENCIA DE USUARIO Y ATAJOS
+// ==========================================
+
+const hayModalAbierto = computed(() =>
+  mostrarConfirmacion.value ||
+  Boolean(resultadoVenta.value) ||
+  Boolean(resultadoCierre.value)
+)
+
+const puedeUsarAtajos = computed(() =>
+  seccion.value === 'VENTAS' &&
+  Boolean(caja.value) &&
+  !cargando.value &&
+  !procesando.value &&
+  !resultadoVenta.value &&
+  !resultadoCierre.value
+)
+
+function enfocarBusqueda(): void {
+  inputBusqueda.value?.focus()
+}
+
+function enfocarLector(): void {
+  if (!lectorHabilitado.value) return
+
+  // No exige modificar el componente lector:
+  // enfocamos su campo de texto desde el contenedor.
+  const campo = lectorContenedor.value?.querySelector<HTMLInputElement>(
+    'input:not([disabled])'
+  )
+  campo?.focus()
+}
+
+function cerrarConfirmacionTeclado(): void {
+  if (procesando.value || !mostrarConfirmacion.value) return
+  mostrarConfirmacion.value = false
+  void nextTick(enfocarBusqueda)
+}
+
+useAtajosVentas({
+  puedeInteractuar: () => puedeUsarAtajos.value,
+  hayModalAbierto: () => hayModalAbierto.value,
+  buscarArticulo: enfocarBusqueda,
+  enfocarLector,
+  solicitarCobro: () => {
+    if (cobroValido.value) solicitarCobro()
+  },
+  cerrarConfirmacion: cerrarConfirmacionTeclado
+})
+
+// ==========================================
 // NAVEGACIÓN DESDE EL SIDEBAR
 // ==========================================
 
@@ -99,6 +164,7 @@ watch(
 )
 
 function cambiarSeccion(nueva: Seccion): void {
+  if (procesando.value || hayModalAbierto.value) return
   seccion.value = nueva
   error.value = ''
   aviso.value = ''
@@ -218,6 +284,7 @@ const cobroValido = computed(() => {
 // ==========================================
 
 async function cargar(): Promise<void> {
+  if (cargando.value) return
   cargando.value = true
   error.value = ''
 
@@ -283,7 +350,7 @@ function agregar(
     return false
   }
 
-  if (procesando.value) {
+  if (procesando.value || cargando.value || hayModalAbierto.value) {
     error.value = 'Espera a que termine la operación actual.'
     return false
   }
@@ -313,7 +380,7 @@ function agregar(
 }
 
 function agregarDesdeCodigoBarras(presentacionId: number): void {
-  if (!lectorHabilitado.value || seccion.value !== 'VENTAS') return
+  if (!lectorHabilitado.value || seccion.value !== 'VENTAS' || hayModalAbierto.value) return
 
   const presentacion = catalogo.value.find(
     item => item.id === presentacionId && item.tipo === 'PRODUCTO'
@@ -330,6 +397,7 @@ function agregarDesdeCodigoBarras(presentacionId: number): void {
 }
 
 function aumentar(indice: number): void {
+  if (procesando.value || cargando.value || hayModalAbierto.value) return
   const linea = carrito.value[indice]
 
   if (
@@ -341,6 +409,7 @@ function aumentar(indice: number): void {
 }
 
 function disminuir(indice: number): void {
+  if (procesando.value || cargando.value || hayModalAbierto.value) return
   const linea = carrito.value[indice]
 
   if (!linea) {
@@ -355,6 +424,7 @@ function disminuir(indice: number): void {
 }
 
 function quitar(indice: number): void {
+  if (procesando.value || cargando.value || hayModalAbierto.value) return
   carrito.value.splice(indice, 1)
 }
 
@@ -363,6 +433,7 @@ function quitar(indice: number): void {
 // ==========================================
 
 function solicitarCobro(): void {
+  if (cargando.value || hayModalAbierto.value) return
   if (!cobroValido.value) {
     error.value =
       'Revisa el carrito y el importe recibido.'
@@ -589,8 +660,8 @@ onMounted(cargar)
           :disabled="cargando || procesando"
           @click="cargar"
         >
-          <RefreshCw :size="16" />
-          Actualizar
+          <RefreshCw :size="16" :class="{ girando: cargando }" />
+          {{ cargando ? 'Actualizando...' : 'Actualizar' }}
         </button>
       </div>
     </header>
@@ -605,6 +676,7 @@ onMounted(cargar)
         :class="{
           activa: seccion === 'VENTAS'
         }"
+        :disabled="procesando"
         @click="cambiarSeccion('VENTAS')"
       >
         <ShoppingCart :size="17" />
@@ -616,6 +688,7 @@ onMounted(cargar)
         :class="{
           activa: seccion === 'CAJA'
         }"
+        :disabled="procesando"
         @click="cambiarSeccion('CAJA')"
       >
         <Wallet :size="17" />
@@ -627,21 +700,12 @@ onMounted(cargar)
          MENSAJES
     ======================================= -->
 
-    <p
-      v-if="error"
-      class="mensaje-error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
-
-    <p
-      v-if="aviso"
-      class="mensaje-exito"
-      role="status"
-    >
-      {{ aviso }}
-    </p>
+    <AvisosOperacion
+      :error="error"
+      :aviso="aviso"
+      @cerrar-error="error = ''"
+      @cerrar-aviso="aviso = ''"
+    />
 
     <!-- ======================================
          SECCIÓN DE VENTAS
@@ -650,6 +714,7 @@ onMounted(cargar)
     <div
       v-if="seccion === 'VENTAS'"
       class="ventas-grid"
+      :aria-busy="cargando || procesando"
     >
       <!-- CATÁLOGO -->
 
@@ -666,21 +731,35 @@ onMounted(cargar)
           <Package :size="20" />
         </div>
 
-        <LectorCodigoBarras
+        <div
           v-if="lectorHabilitado"
-          :presentaciones="catalogo"
-          :disabled="!caja || cargando || procesando || mostrarConfirmacion || Boolean(resultadoVenta)"
-          @detectada="agregarDesdeCodigoBarras"
-        />
+          ref="lectorContenedor"
+          class="contenedor-lector"
+        >
+          <LectorCodigoBarras
+            :presentaciones="catalogo"
+            :disabled="!caja || cargando || procesando || hayModalAbierto"
+            @detectada="agregarDesdeCodigoBarras"
+          />
+        </div>
 
         <div class="busqueda">
           <Search :size="18" />
 
           <input
+            ref="inputBusqueda"
             v-model="busqueda"
             type="search"
+            aria-label="Buscar artículos en el catálogo"
             placeholder="Nombre, código o código de barras"
+            :disabled="cargando || procesando || hayModalAbierto"
           />
+        </div>
+
+        <div class="ayuda-atajos" aria-label="Atajos de teclado">
+          <span><kbd>F2</kbd> Buscar</span>
+          <span v-if="lectorHabilitado"><kbd>F4</kbd> Lector</span>
+          <span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> Revisar cobro</span>
         </div>
 
         <div class="catalogo-lista">
@@ -689,7 +768,7 @@ onMounted(cargar)
             :key="presentacion.id"
             class="articulo"
             type="button"
-            :disabled="!caja || procesando"
+            :disabled="!caja || cargando || procesando || hayModalAbierto"
             @click="agregar(presentacion)"
           >
             <div class="articulo-icono">
@@ -799,7 +878,7 @@ onMounted(cargar)
             <div class="linea-controles">
               <button
                 type="button"
-                :disabled="procesando"
+                :disabled="procesando || cargando || hayModalAbierto"
                 aria-label="Disminuir cantidad"
                 @click="disminuir(indice)"
               >
@@ -812,7 +891,7 @@ onMounted(cargar)
 
               <button
                 type="button"
-                :disabled="procesando"
+                :disabled="procesando || cargando || hayModalAbierto"
                 aria-label="Aumentar cantidad"
                 @click="aumentar(indice)"
               >
@@ -822,7 +901,7 @@ onMounted(cargar)
               <button
                 class="quitar"
                 type="button"
-                :disabled="procesando"
+                :disabled="procesando || cargando || hayModalAbierto"
                 aria-label="Quitar del carrito"
                 @click="quitar(indice)"
               >
@@ -877,6 +956,7 @@ onMounted(cargar)
                 seleccionado:
                   metodoPago === 'EFECTIVO'
               }"
+              :disabled="cargando || procesando || hayModalAbierto"
               @click="metodoPago = 'EFECTIVO'"
             >
               <Banknote :size="18" />
@@ -889,6 +969,7 @@ onMounted(cargar)
                 seleccionado:
                   metodoPago === 'TARJETA'
               }"
+              :disabled="cargando || procesando || hayModalAbierto"
               @click="metodoPago = 'TARJETA'"
             >
               <CreditCard :size="18" />
@@ -901,6 +982,7 @@ onMounted(cargar)
                 seleccionado:
                   metodoPago === 'TRANSFERENCIA'
               }"
+              :disabled="cargando || procesando || hayModalAbierto"
               @click="
                 metodoPago = 'TRANSFERENCIA'
               "
@@ -922,6 +1004,7 @@ onMounted(cargar)
                 type="text"
                 inputmode="decimal"
                 placeholder="0.00"
+                :disabled="cargando || procesando || hayModalAbierto"
               />
             </label>
 
@@ -939,7 +1022,7 @@ onMounted(cargar)
           <button
             class="boton-principal cobrar"
             type="button"
-            :disabled="!cobroValido"
+            :disabled="!cobroValido || cargando || hayModalAbierto"
             @click="solicitarCobro"
           >
             <CheckCircle2 :size="19" />
@@ -1080,7 +1163,7 @@ onMounted(cargar)
           <button
             class="boton-principal"
             type="submit"
-            :disabled="procesando"
+            :disabled="procesando || cargando || hayModalAbierto"
           >
             <Wallet :size="17" />
             Abrir caja
@@ -1132,7 +1215,7 @@ onMounted(cargar)
           <button
             class="boton-peligro"
             type="submit"
-            :disabled="procesando"
+            :disabled="procesando || cargando || hayModalAbierto"
           >
             Cerrar jornada
           </button>
@@ -1431,9 +1514,11 @@ onMounted(cargar)
           Entendido
         </button>
       </section>
+      
     </div>
   </div>
 </template>
+
 
 <style scoped lang="scss">
 .ventas-caja {
@@ -1620,10 +1705,6 @@ onMounted(cargar)
     color: #213951;
     font-size: 12px;
   }
-}
-
-.catalogo-panel :deep(.lector-codigo-barras) {
-  margin-bottom: 16px;
 }
 
 .catalogo-lista {
@@ -2019,24 +2100,6 @@ th {
   font-size: 12px;
 }
 
-.mensaje-error,
-.mensaje-exito {
-  padding: 13px 15px;
-  margin-bottom: 18px;
-  border-radius: 9px;
-  font-size: 12px;
-}
-
-.mensaje-error {
-  background: #fff0f0;
-  color: #ae4340;
-}
-
-.mensaje-exito {
-  background: #e8f7ed;
-  color: #28794d;
-}
-
 .overlay {
   position: fixed;
   inset: 0;
@@ -2129,6 +2192,79 @@ th {
     span {
       color: #71839a;
     }
+  }
+}
+
+// ==========================================
+// ACCESIBILIDAD Y ATAJOS - ETAPA 25
+// ==========================================
+.ventas-caja > :deep(.avisos-operacion) {
+  margin-bottom: 18px;
+}
+
+.contenedor-lector {
+  margin-bottom: 16px;
+}
+
+.ayuda-atajos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 17px;
+  margin-top: 12px;
+  color: #8493a6;
+  font-size: 10px;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 23px;
+    min-height: 22px;
+    padding: 2px 6px;
+    border: 1px solid #dce6f1;
+    border-radius: 5px;
+    background: #f6f9fd;
+    color: #53739a;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 800;
+  }
+}
+
+.ventas-grid[aria-busy="true"] {
+  cursor: progress;
+}
+
+.ventas-caja button:focus-visible,
+.ventas-caja input:focus-visible,
+.ventas-caja select:focus-visible {
+  outline: 2px solid var(--pos-primary, #2869aa);
+  outline-offset: 3px;
+}
+
+.girando {
+  animation: rotar-actualizacion .85s linear infinite;
+}
+
+@keyframes rotar-actualizacion {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .girando { animation: none; }
+  .ventas-caja *,
+  .ventas-caja *::before,
+  .ventas-caja *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
 </style>
