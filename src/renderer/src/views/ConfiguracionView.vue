@@ -8,6 +8,7 @@ import {
 
 import ConfiguracionNegocioView from './ConfiguracionNegocioView.vue'
 import ConfiguracionVisualView from './ConfiguracionVisualView.vue'
+import PanelRespaldos from '../components/PanelRespaldos.vue'
 
 type Pestana = 'negocio' | 'apariencia'
 
@@ -96,6 +97,9 @@ const pestanaActual = computed<Pestana>(() => {
     />
 
     <ConfiguracionVisualView v-else />
+
+    <PanelRespaldos v-if="puedeAdministrar" />
+    
   </div>
 </template>
 

@@ -5,10 +5,7 @@ import {
   timingSafeEqual
 } from 'node:crypto'
 
-import { promisify } from 'node:util'
 import { getDatabase } from '../../database'
-
-const scrypt = promisify(scryptCallback)
 
 export type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
 
@@ -57,6 +54,38 @@ const SCRYPT_N = 16384
 const SCRYPT_R = 8
 const SCRYPT_P = 1
 const SCRYPT_MAXMEM = 64 * 1024 * 1024
+
+// ==========================================
+// DERIVACIÓN ASÍNCRONA SCRYPT
+// ==========================================
+
+function derivarScrypt(
+  password: string,
+  salt: Buffer | string,
+  longitud: number
+): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    scryptCallback(
+      password,
+      salt,
+      longitud,
+      {
+        N: SCRYPT_N,
+        r: SCRYPT_R,
+        p: SCRYPT_P,
+        maxmem: SCRYPT_MAXMEM
+      },
+      (error, hash) => {
+        if (error) {
+          reject(error)
+          return
+        }
+
+        resolve(hash)
+      }
+    )
+  })
+}
 
 const DUMMY_HASH =
   'scrypt$16384$8$1$' +
@@ -161,17 +190,11 @@ async function generarHash(
 ): Promise<string> {
   const salt = randomBytes(16)
 
-  const hash = (await scrypt(
+  const hash = await derivarScrypt(
     password,
     salt,
-    64,
-    {
-      N: SCRYPT_N,
-      r: SCRYPT_R,
-      p: SCRYPT_P,
-      maxmem: SCRYPT_MAXMEM
-    }
-  )) as Buffer
+    64
+  )
 
   return [
     'scrypt',
@@ -234,13 +257,13 @@ async function verificarPassword(
 
   const hashOriginal = Buffer.from(hashHex, 'hex')
 
-  // Admitimos las dos codificaciones utilizadas
-  // anteriormente:
+  // Admitimos ambas representaciones de la sal:
   //
-  // 1. Sal decodificada desde hexadecimal.
-  // 2. Sal utilizada como texto hexadecimal.
+  // 1. Buffer decodificado desde hexadecimal.
+  // 2. Cadena de texto hexadecimal.
   //
-  // No modificamos ningún hash almacenado.
+  // Se verifican ambas sin modificar el hash
+  // almacenado en SQLite.
 
   const candidatos: Array<Buffer | string> = [
     Buffer.from(saltHex, 'hex'),
@@ -250,17 +273,11 @@ async function verificarPassword(
   let coincide = false
 
   for (const salt of candidatos) {
-    const hashCalculado = (await scrypt(
+    const hashCalculado = await derivarScrypt(
       password,
       salt,
-      hashOriginal.length,
-      {
-        N,
-        r,
-        p,
-        maxmem: SCRYPT_MAXMEM
-      }
-    )) as Buffer
+      hashOriginal.length
+    )
 
     if (
       timingSafeEqual(
@@ -348,8 +365,9 @@ export async function iniciarSesion(
     LIMIT 1
   `).get(username) as UsuarioFila | undefined
 
-  // Mantener una verificación de contraseña
-  // incluso si el username no existe.
+  // Realizar trabajo criptográfico incluso cuando
+  // el nombre de usuario no exista.
+
   const passwordCorrecta = await verificarPassword(
     input.password,
     usuario?.password_hash ?? DUMMY_HASH
@@ -365,8 +383,10 @@ export async function iniciarSesion(
     )
   }
 
-  // Revalidar después del trabajo asíncrono
-  // por si la cuenta fue desactivada o modificada.
+  // Revalidar el usuario después de la operación
+  // asíncrona para evitar usar credenciales que
+  // hayan sido modificadas o desactivadas.
+
   const vigente = db.prepare(`
     SELECT
       id,
@@ -411,14 +431,15 @@ export async function iniciarSesion(
 // ==========================================
 
 /**
- * Verifica username, contraseña y rol.
+ * Verifica las credenciales del Administrador.
  *
- * NO inicia sesión.
- * NO modifica el rol activo del solicitante.
- * NO entrega hashes o contraseñas.
+ * No inicia sesión.
+ * No modifica el rol activo del solicitante.
+ * No entrega contraseñas ni hashes.
  *
- * Esta función debe invocarse desde el backend.
+ * Debe utilizarse exclusivamente en el backend.
  */
+
 export async function verificarCredencialesAdministrador(
   username: string,
   password: string

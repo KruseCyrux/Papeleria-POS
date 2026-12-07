@@ -1,3 +1,4 @@
+
 import { ref, readonly } from 'vue'
 
 // ==========================================
@@ -37,7 +38,8 @@ export const CONFIGURACION_PREDETERMINADA:
     razonSocial: '',
     telefono: '4646548092',
     correo: 'diivrh316@gmail.com',
-    direccion: 'Avenida del Trabajo #1219, Colonia San Roque, Salamanca, Guanajuato, México',
+    direccion:
+      'Avenida del Trabajo #1219, Colonia San Roque, Salamanca, Guanajuato, México',
 
     encabezadoTicket: 'Gracias por tu compra',
     pieTicket: '¡Vuelve pronto!',
@@ -153,28 +155,33 @@ export function validarConfiguracionNegocio(
 
   return {
     nombreComercial,
+
     razonSocial: validarTexto(
       datos.razonSocial,
       'Razón social',
       150
     ),
-    rfc,
+
     telefono: validarTexto(
       datos.telefono,
       'Teléfono',
       30
     ),
+
     correo,
+
     direccion: validarTexto(
       datos.direccion,
       'Dirección',
       300
     ),
+
     encabezadoTicket: validarTexto(
       datos.encabezadoTicket,
       'Encabezado de ticket',
       150
     ),
+
     pieTicket: validarTexto(
       datos.pieTicket,
       'Pie de ticket',

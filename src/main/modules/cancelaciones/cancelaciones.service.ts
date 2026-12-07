@@ -1,7 +1,14 @@
-import { ejecutarConAutorizacion } from '../security/autorizacion-operaciones.service'
+
 import { ipcMain } from 'electron'
 import { getDatabase } from '../../database'
 import { obtenerSesion } from '../auth/session.service'
+import {
+  ejecutarConAutorizacion
+} from '../security/autorizacion-operaciones.service'
+
+// ==========================================
+// TIPOS
+// ==========================================
 
 interface SolicitudCancelacion {
   ventaId: number
@@ -55,6 +62,10 @@ function db(): Sqlite {
   return getDatabase()
 }
 
+// ==========================================
+// CONTROL DE SESIÓN
+// ==========================================
+
 function operadorRequerido(
   contenidoId: number
 ): SesionOperador {
@@ -74,6 +85,10 @@ function operadorRequerido(
     rolActivo: sesion.rolActivo
   }
 }
+
+// ==========================================
+// VALIDAR SOLICITUD
+// ==========================================
 
 function validarSolicitud(
   entrada: SolicitudCancelacion
@@ -115,22 +130,34 @@ function validarSolicitud(
   }
 }
 
-function efectivoEsperado(sesionId: number): bigint {
+// ==========================================
+// EFECTIVO DISPONIBLE EN CAJA
+// ==========================================
+
+function efectivoEsperado(
+  sesionId: number
+): bigint {
   const fila = db().prepare(`
     SELECT fondo_inicial_centavos AS fondo
     FROM sesiones_caja
     WHERE id = ?
       AND estado = 'ABIERTA'
-  `).get(sesionId) as { fondo: number } | undefined
+  `).get(sesionId) as {
+    fondo: number
+  } | undefined
 
   if (!fila) {
-    throw new Error('La jornada de caja está cerrada.')
+    throw new Error(
+      'La jornada de caja está cerrada.'
+    )
   }
 
   let esperado = BigInt(fila.fondo)
 
   const movimientos = db().prepare(`
-    SELECT tipo, importe_centavos AS importe
+    SELECT
+      tipo,
+      importe_centavos AS importe
     FROM movimientos_caja
     WHERE sesion_caja_id = ?
       AND metodo = 'EFECTIVO'
@@ -140,7 +167,9 @@ function efectivoEsperado(sesionId: number): bigint {
   }>
 
   for (const movimiento of movimientos) {
-    const importe = BigInt(movimiento.importe)
+    const importe = BigInt(
+      movimiento.importe
+    )
 
     switch (movimiento.tipo) {
       case 'VENTA':
@@ -165,6 +194,10 @@ function efectivoEsperado(sesionId: number): bigint {
   return esperado
 }
 
+// ==========================================
+// LISTAR VENTAS CANCELABLES
+// ==========================================
+
 function listarVentasCancelables() {
   return db().prepare(`
     SELECT
@@ -174,43 +207,61 @@ function listarVentasCancelables() {
       v.total_centavos AS totalCentavos,
       u.nombre AS vendedor
     FROM ventas v
-    INNER JOIN usuarios u ON u.id = v.usuario_id
+
+    INNER JOIN usuarios u
+      ON u.id = v.usuario_id
+
     INNER JOIN sesiones_caja s
       ON s.id = v.sesion_caja_id
+
     WHERE v.estado = 'CONFIRMADA'
       AND s.estado = 'ABIERTA'
+
       AND NOT EXISTS (
         SELECT 1
         FROM venta_pagos p
         WHERE p.venta_id = v.id
           AND p.metodo <> 'EFECTIVO'
       )
+
       AND EXISTS (
         SELECT 1
         FROM venta_pagos p
         WHERE p.venta_id = v.id
       )
+
       AND NOT EXISTS (
         SELECT 1
         FROM devoluciones d
         WHERE d.venta_id = v.id
       )
+
       AND NOT EXISTS (
         SELECT 1
         FROM venta_detalles vd
+
         INNER JOIN presentaciones_producto pp
           ON pp.id = vd.presentacion_id
+
         INNER JOIN productos pr
           ON pr.id = pp.producto_id
+
         WHERE vd.venta_id = v.id
           AND pr.tipo <> 'PRODUCTO'
       )
+
     ORDER BY v.id DESC
     LIMIT 100
   `).all()
 }
 
-function detallesVenta(ventaId: number): DetalleFila[] {
+// ==========================================
+// DETALLES DE LA VENTA
+// ==========================================
+
+function detallesVenta(
+  ventaId: number
+): DetalleFila[] {
   return db().prepare(`
     SELECT
       vd.id,
@@ -220,15 +271,26 @@ function detallesVenta(ventaId: number): DetalleFila[] {
       vd.costo_total_micro,
       pp.producto_id,
       pr.tipo AS tipo_producto
+
     FROM venta_detalles vd
+
     INNER JOIN presentaciones_producto pp
       ON pp.id = vd.presentacion_id
+
     INNER JOIN productos pr
       ON pr.id = pp.producto_id
+
     WHERE vd.venta_id = ?
+
     ORDER BY vd.id
-  `).all(ventaId) as DetalleFila[]
+  `).all(
+    ventaId
+  ) as unknown as DetalleFila[]
 }
+
+// ==========================================
+// MOVIMIENTOS ORIGINALES DE INVENTARIO
+// ==========================================
 
 function movimientosVenta(
   ventaId: number
@@ -240,27 +302,45 @@ function movimientosVenta(
       m.cantidad_delta,
       m.costo_total_micro,
       m.venta_detalle_id
+
     FROM movimientos_inventario m
+
     INNER JOIN venta_detalles vd
       ON vd.id = m.venta_detalle_id
+
     WHERE vd.venta_id = ?
       AND m.tipo = 'VENTA'
+
     ORDER BY m.id
-  `).all(ventaId) as MovimientoOriginal[]
+  `).all(
+    ventaId
+  ) as unknown as MovimientoOriginal[]
 }
 
-function transaccion<T>(accion: () => T): T {
+// ==========================================
+// TRANSACCIÓN SQLITE
+// ==========================================
+
+function transaccion<T>(
+  accion: () => T
+): T {
   db().exec('BEGIN IMMEDIATE')
 
   try {
     const resultado = accion()
+
     db().exec('COMMIT')
+
     return resultado
   } catch (error) {
     db().exec('ROLLBACK')
     throw error
   }
 }
+
+// ==========================================
+// CANCELAR VENTA
+// ==========================================
 
 async function cancelarVenta(
   contenidoId: number,
@@ -272,344 +352,487 @@ async function cancelarVenta(
   return ejecutarConAutorizacion(
     contenidoId,
     entrada.autorizador,
-    ({ solicitanteId, administradorId, validarVigencia }) =>
+    ({
+      solicitanteId,
+      administradorId,
+      validarVigencia
+    }) =>
       transaccion(() => {
+        // Verificar que la sesión y la autorización
+        // administrativa sigan vigentes.
         validarVigencia()
-        const operador = { id: solicitanteId }
-        const autorizador = { id: administradorId }
 
-    const venta = db().prepare(`
-      SELECT
-        id,
-        folio,
-        estado,
-        total_centavos,
-        sesion_caja_id
-      FROM ventas
-      WHERE id = ?
-    `).get(entrada.ventaId) as VentaFila | undefined
+        const operador = {
+          id: solicitanteId
+        }
 
-    if (!venta || venta.estado !== 'CONFIRMADA') {
-      throw new Error(
-        'La venta no existe o ya no se puede cancelar.'
-      )
-    }
+        const autorizador = {
+          id: administradorId
+        }
 
-    const caja = db().prepare(`
-      SELECT id
-      FROM sesiones_caja
-      WHERE id = ?
-        AND estado = 'ABIERTA'
-    `).get(venta.sesion_caja_id)
+        // ==================================
+        // VALIDAR VENTA
+        // ==================================
 
-    if (!caja) {
-      throw new Error(
-        'Solo se cancelan ventas de la jornada abierta.'
-      )
-    }
+        const venta = db().prepare(`
+          SELECT
+            id,
+            folio,
+            estado,
+            total_centavos,
+            sesion_caja_id
+          FROM ventas
+          WHERE id = ?
+        `).get(
+          entrada.ventaId
+        ) as VentaFila | undefined
 
-    const pagos = db().prepare(`
-      SELECT metodo, importe_centavos
-      FROM venta_pagos
-      WHERE venta_id = ?
-    `).all(venta.id) as PagoFila[]
+        if (
+          !venta ||
+          venta.estado !== 'CONFIRMADA'
+        ) {
+          throw new Error(
+            'La venta no existe o ya no se puede cancelar.'
+          )
+        }
 
-    if (
-      pagos.length !== 1 ||
-      pagos[0].metodo !== 'EFECTIVO' ||
-      pagos[0].importe_centavos !== venta.total_centavos
-    ) {
-      throw new Error(
-        'Esta venta requiere un proceso de devolución diferente.'
-      )
-    }
+        // ==================================
+        // VALIDAR JORNADA DE CAJA
+        // ==================================
 
-    if (
-      !Number.isSafeInteger(venta.total_centavos) ||
-      venta.total_centavos <= 0
-    ) {
-      throw new Error('El importe de la venta no es válido.')
-    }
-
-    const devolucionAnterior = db().prepare(`
-      SELECT id
-      FROM devoluciones
-      WHERE venta_id = ?
-      LIMIT 1
-    `).get(venta.id)
-
-    if (devolucionAnterior) {
-      throw new Error(
-        'La venta ya tiene una devolución registrada.'
-      )
-    }
-
-    const detalles = detallesVenta(venta.id)
-    const originales = movimientosVenta(venta.id)
-
-    if (
-      detalles.length === 0 ||
-      detalles.some(d =>
-        d.tipo_producto !== 'PRODUCTO' ||
-        d.unidades_base_historicas === null
-      ) ||
-      originales.length !== detalles.length
-    ) {
-      throw new Error(
-        'La venta tiene detalles que requieren revisión.'
-      )
-    }
-
-    const porDetalle = new Map(
-      originales.map(m => [m.venta_detalle_id, m])
-    )
-
-    for (const detalle of detalles) {
-      const original = porDetalle.get(detalle.id)
-
-      if (
-        !original ||
-        original.producto_id !== detalle.producto_id ||
-        original.cantidad_delta !==
-          -detalle.cantidad *
-            detalle.unidades_base_historicas!
-      ) {
-        throw new Error(
-          'No coincide el historial de inventario de la venta.'
+        const caja = db().prepare(`
+          SELECT id
+          FROM sesiones_caja
+          WHERE id = ?
+            AND estado = 'ABIERTA'
+        `).get(
+          venta.sesion_caja_id
         )
-      }
-    }
 
-    if (
-      efectivoEsperado(venta.sesion_caja_id) <
-      BigInt(venta.total_centavos)
-    ) {
-      throw new Error(
-        'El efectivo esperado es insuficiente para reembolsar.'
-      )
-    }
+        if (!caja) {
+          throw new Error(
+            'Solo se cancelan ventas de la jornada abierta.'
+          )
+        }
 
-    const fecha = new Date().toISOString()
-    const motivo = entrada.motivo.trim()
+        // ==================================
+        // VALIDAR PAGO
+        // ==================================
 
-    const autorizacion = db().prepare(`
-      INSERT INTO autorizaciones (
-        solicitante_id,
-        autorizador_id,
-        operacion,
-        motivo,
-        fecha
-      )
-      VALUES (?, ?, 'CANCELAR_VENTA', ?, ?)
-    `).run(
-      operador.id,
-      autorizador.id,
-      motivo,
-      fecha
-    )
+        const pagos = db().prepare(`
+          SELECT
+            metodo,
+            importe_centavos
+          FROM venta_pagos
+          WHERE venta_id = ?
+        `).all(
+          venta.id
+        ) as unknown as PagoFila[]
 
-    const autorizacionId =
-      Number(autorizacion.lastInsertRowid)
+        if (
+          pagos.length !== 1 ||
+          pagos[0].metodo !== 'EFECTIVO' ||
+          pagos[0].importe_centavos !==
+            venta.total_centavos
+        ) {
+          throw new Error(
+            'Esta venta requiere un proceso de devolución diferente.'
+          )
+        }
 
-    const devolucion = db().prepare(`
-      INSERT INTO devoluciones (
-        venta_id,
-        usuario_id,
-        autorizacion_id,
-        fecha,
-        motivo,
-        total_centavos
-      )
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(
-      venta.id,
-      operador.id,
-      autorizacionId,
-      fecha,
-      motivo,
-      venta.total_centavos
-    )
+        if (
+          !Number.isSafeInteger(
+            venta.total_centavos
+          ) ||
+          venta.total_centavos <= 0
+        ) {
+          throw new Error(
+            'El importe de la venta no es válido.'
+          )
+        }
 
-    const devolucionId =
-      Number(devolucion.lastInsertRowid)
+        // ==================================
+        // VALIDAR DEVOLUCIONES EXISTENTES
+        // ==================================
 
-    for (const detalle of detalles) {
-      db().prepare(`
-        INSERT INTO devolucion_detalles (
-          devolucion_id,
-          venta_detalle_id,
-          cantidad,
-          reingresa_inventario,
-          importe_centavos
+        const devolucionAnterior = db().prepare(`
+          SELECT id
+          FROM devoluciones
+          WHERE venta_id = ?
+          LIMIT 1
+        `).get(
+          venta.id
         )
-        VALUES (?, ?, ?, 1, ?)
-      `).run(
-        devolucionId,
-        detalle.id,
-        detalle.cantidad,
-        detalle.subtotal_centavos
-      )
 
-      const original = porDetalle.get(detalle.id)!
+        if (devolucionAnterior) {
+          throw new Error(
+            'La venta ya tiene una devolución registrada.'
+          )
+        }
 
-      const producto = db().prepare(`
-        SELECT stock_base
-        FROM productos
-        WHERE id = ?
-          AND tipo = 'PRODUCTO'
-      `).get(original.producto_id) as
-        { stock_base: number } | undefined
+        // ==================================
+        // VALIDAR DETALLES E INVENTARIO
+        // ==================================
 
-      if (!producto) {
-        throw new Error('Producto original no disponible.')
-      }
+        const detalles = detallesVenta(
+          venta.id
+        )
 
-      const restituidas = -original.cantidad_delta
-      const nuevoStock =
-        BigInt(producto.stock_base) + BigInt(restituidas)
+        const originales = movimientosVenta(
+          venta.id
+        )
 
-      if (nuevoStock > BigInt(Number.MAX_SAFE_INTEGER)) {
-        throw new Error('El stock supera el límite permitido.')
-      }
+        if (
+          detalles.length === 0 ||
+          detalles.some(
+            detalle =>
+              detalle.tipo_producto !== 'PRODUCTO' ||
+              detalle.unidades_base_historicas === null
+          ) ||
+          originales.length !== detalles.length
+        ) {
+          throw new Error(
+            'La venta tiene detalles que requieren revisión.'
+          )
+        }
 
-      db().prepare(`
-        INSERT INTO movimientos_inventario (
-          producto_id,
-          usuario_id,
-          autorizacion_id,
-          tipo,
-          cantidad_delta,
-          stock_anterior,
-          stock_nuevo,
-          costo_total_micro,
-          venta_detalle_id,
-          referencia_tipo,
-          referencia_id,
+        const porDetalle = new Map(
+          originales.map(
+            movimiento => [
+              movimiento.venta_detalle_id,
+              movimiento
+            ]
+          )
+        )
+
+        for (const detalle of detalles) {
+          const original = porDetalle.get(
+            detalle.id
+          )
+
+          if (
+            !original ||
+            original.producto_id !==
+              detalle.producto_id ||
+            original.cantidad_delta !==
+              -detalle.cantidad *
+                detalle.unidades_base_historicas!
+          ) {
+            throw new Error(
+              'No coincide el historial de inventario de la venta.'
+            )
+          }
+        }
+
+        // ==================================
+        // VALIDAR EFECTIVO SUFICIENTE
+        // ==================================
+
+        if (
+          efectivoEsperado(
+            venta.sesion_caja_id
+          ) <
+          BigInt(
+            venta.total_centavos
+          )
+        ) {
+          throw new Error(
+            'El efectivo esperado es insuficiente para reembolsar.'
+          )
+        }
+
+        // ==================================
+        // REGISTRAR AUTORIZACIÓN
+        // ==================================
+
+        const fecha = new Date().toISOString()
+        const motivo = entrada.motivo.trim()
+
+        const autorizacion = db().prepare(`
+          INSERT INTO autorizaciones (
+            solicitante_id,
+            autorizador_id,
+            operacion,
+            motivo,
+            fecha
+          )
+          VALUES (?, ?, 'CANCELAR_VENTA', ?, ?)
+        `).run(
+          operador.id,
+          autorizador.id,
           motivo,
           fecha
         )
-        VALUES (
-          ?, ?, ?, 'CANCELACION', ?, ?, ?, ?, ?,
-          'DEVOLUCION', ?, ?, ?
+
+        const autorizacionId = Number(
+          autorizacion.lastInsertRowid
         )
-      `).run(
-        original.producto_id,
-        operador.id,
-        autorizacionId,
-        restituidas,
-        producto.stock_base,
-        Number(nuevoStock),
-        original.costo_total_micro ?? 0,
-        detalle.id,
-        devolucionId,
-        motivo,
-        fecha
-      )
-    }
 
-    db().prepare(`
-      INSERT INTO reembolsos (
-        devolucion_id,
-        metodo,
-        importe_centavos,
-        fecha
-      )
-      VALUES (?, 'EFECTIVO', ?, ?)
-    `).run(
-      devolucionId,
-      venta.total_centavos,
-      fecha
-    )
+        // ==================================
+        // REGISTRAR DEVOLUCIÓN TOTAL
+        // ==================================
 
-    db().prepare(`
-      INSERT INTO movimientos_caja (
-        sesion_caja_id,
-        usuario_id,
-        tipo,
-        metodo,
-        importe_centavos,
-        referencia_tipo,
-        referencia_id,
-        motivo,
-        fecha
-      )
-      VALUES (
-        ?, ?, 'REEMBOLSO', 'EFECTIVO', ?,
-        'DEVOLUCION', ?, ?, ?
-      )
-    `).run(
-      venta.sesion_caja_id,
-      operador.id,
-      venta.total_centavos,
-      devolucionId,
-      motivo,
-      fecha
-    )
+        const devolucion = db().prepare(`
+          INSERT INTO devoluciones (
+            venta_id,
+            usuario_id,
+            autorizacion_id,
+            fecha,
+            motivo,
+            total_centavos
+          )
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(
+          venta.id,
+          operador.id,
+          autorizacionId,
+          fecha,
+          motivo,
+          venta.total_centavos
+        )
 
-    const cambioEstado = db().prepare(`
-      UPDATE ventas
-      SET estado = 'CANCELADA'
-      WHERE id = ?
-        AND estado = 'CONFIRMADA'
-    `).run(venta.id)
+        const devolucionId = Number(
+          devolucion.lastInsertRowid
+        )
 
-    if (cambioEstado.changes !== 1) {
-      throw new Error(
-        'No fue posible actualizar el estado de la venta.'
-      )
-    }
+        // ==================================
+        // RESTITUIR INVENTARIO
+        // ==================================
 
-    db().prepare(`
-      INSERT INTO auditoria (
-        usuario_id,
-        autorizacion_id,
-        accion,
-        entidad,
-        entidad_id,
-        datos_anteriores,
-        datos_nuevos,
-        fecha
-      )
-      VALUES (
-        ?, ?, 'CANCELAR_VENTA', 'ventas', ?, ?, ?, ?
-      )
-    `).run(
-      operador.id,
-      autorizacionId,
-      venta.id,
-      JSON.stringify({ estado: 'CONFIRMADA' }),
-      JSON.stringify({
-        estado: 'CANCELADA',
-        devolucionId,
-        reembolsoCentavos: venta.total_centavos,
-        motivo,
-        autorizadorId: autorizador.id
-      }),
-      fecha
-    )
+        for (const detalle of detalles) {
+          db().prepare(`
+            INSERT INTO devolucion_detalles (
+              devolucion_id,
+              venta_detalle_id,
+              cantidad,
+              reingresa_inventario,
+              importe_centavos
+            )
+            VALUES (?, ?, ?, 1, ?)
+          `).run(
+            devolucionId,
+            detalle.id,
+            detalle.cantidad,
+            detalle.subtotal_centavos
+          )
 
-    return {
-      ok: true as const,
-      folio: venta.folio,
-      devolucionId,
-      reembolsoCentavos: venta.total_centavos
-    }
+          const original = porDetalle.get(
+            detalle.id
+          )!
+
+          const producto = db().prepare(`
+            SELECT stock_base
+            FROM productos
+            WHERE id = ?
+              AND tipo = 'PRODUCTO'
+          `).get(
+            original.producto_id
+          ) as {
+            stock_base: number
+          } | undefined
+
+          if (!producto) {
+            throw new Error(
+              'Producto original no disponible.'
+            )
+          }
+
+          const restituidas =
+            -original.cantidad_delta
+
+          const nuevoStock =
+            BigInt(producto.stock_base) +
+            BigInt(restituidas)
+
+          if (
+            nuevoStock >
+            BigInt(Number.MAX_SAFE_INTEGER)
+          ) {
+            throw new Error(
+              'El stock supera el límite permitido.'
+            )
+          }
+
+          db().prepare(`
+            INSERT INTO movimientos_inventario (
+              producto_id,
+              usuario_id,
+              autorizacion_id,
+              tipo,
+              cantidad_delta,
+              stock_anterior,
+              stock_nuevo,
+              costo_total_micro,
+              venta_detalle_id,
+              referencia_tipo,
+              referencia_id,
+              motivo,
+              fecha
+            )
+            VALUES (
+              ?, ?, ?, 'CANCELACION', ?, ?, ?, ?, ?,
+              'DEVOLUCION', ?, ?, ?
+            )
+          `).run(
+            original.producto_id,
+            operador.id,
+            autorizacionId,
+            restituidas,
+            producto.stock_base,
+            Number(nuevoStock),
+            original.costo_total_micro ?? 0,
+            detalle.id,
+            devolucionId,
+            motivo,
+            fecha
+          )
+        }
+
+        // ==================================
+        // REGISTRAR REEMBOLSO
+        // ==================================
+
+        db().prepare(`
+          INSERT INTO reembolsos (
+            devolucion_id,
+            metodo,
+            importe_centavos,
+            fecha
+          )
+          VALUES (?, 'EFECTIVO', ?, ?)
+        `).run(
+          devolucionId,
+          venta.total_centavos,
+          fecha
+        )
+
+        // ==================================
+        // REGISTRAR SALIDA DE CAJA
+        // ==================================
+
+        db().prepare(`
+          INSERT INTO movimientos_caja (
+            sesion_caja_id,
+            usuario_id,
+            tipo,
+            metodo,
+            importe_centavos,
+            referencia_tipo,
+            referencia_id,
+            motivo,
+            fecha
+          )
+          VALUES (
+            ?, ?, 'REEMBOLSO', 'EFECTIVO', ?,
+            'DEVOLUCION', ?, ?, ?
+          )
+        `).run(
+          venta.sesion_caja_id,
+          operador.id,
+          venta.total_centavos,
+          devolucionId,
+          motivo,
+          fecha
+        )
+
+        // ==================================
+        // CANCELAR VENTA
+        // ==================================
+
+        const cambioEstado = db().prepare(`
+          UPDATE ventas
+          SET estado = 'CANCELADA'
+          WHERE id = ?
+            AND estado = 'CONFIRMADA'
+        `).run(
+          venta.id
+        )
+
+        if (
+          cambioEstado.changes !== 1
+        ) {
+          throw new Error(
+            'No fue posible actualizar el estado de la venta.'
+          )
+        }
+
+        // ==================================
+        // REGISTRAR AUDITORÍA
+        // ==================================
+
+        db().prepare(`
+          INSERT INTO auditoria (
+            usuario_id,
+            autorizacion_id,
+            accion,
+            entidad,
+            entidad_id,
+            datos_anteriores,
+            datos_nuevos,
+            fecha
+          )
+          VALUES (
+            ?, ?, 'CANCELAR_VENTA', 'ventas', ?, ?, ?, ?
+          )
+        `).run(
+          operador.id,
+          autorizacionId,
+          venta.id,
+          JSON.stringify({
+            estado: 'CONFIRMADA'
+          }),
+          JSON.stringify({
+            estado: 'CANCELADA',
+            devolucionId,
+            reembolsoCentavos:
+              venta.total_centavos,
+            motivo,
+            autorizadorId:
+              autorizador.id
+          }),
+          fecha
+        )
+
+        // ==================================
+        // RESULTADO
+        // ==================================
+
+        return {
+          ok: true as const,
+          folio: venta.folio,
+          devolucionId,
+          reembolsoCentavos:
+            venta.total_centavos
+        }
       })
   )
 }
+
+// ==========================================
+// CANALES IPC
+// ==========================================
 
 export function registrarIpcCancelaciones(): void {
   ipcMain.handle(
     'cancellations:list',
     event => {
-      operadorRequerido(event.sender.id)
+      operadorRequerido(
+        event.sender.id
+      )
+
       return listarVentasCancelables()
     }
   )
 
   ipcMain.handle(
     'cancellations:confirm',
-    (event, entrada: SolicitudCancelacion) =>
-      cancelarVenta(event.sender.id, entrada)
+    (
+      event,
+      entrada: SolicitudCancelacion
+    ) =>
+      cancelarVenta(
+        event.sender.id,
+        entrada
+      )
   )
 }

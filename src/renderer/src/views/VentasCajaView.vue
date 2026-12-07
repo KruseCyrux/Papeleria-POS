@@ -27,7 +27,7 @@ import {
 
 import ControlCajaPanel from '../components/ControlCajaPanel.vue'
 import LectorCodigoBarras from '../components/LectorCodigoBarras.vue'
-import { useConfiguracionNegocio } from '../composables/useConfiguraciónNegocio.ts'
+import { useConfiguracionNegocio } from '../composables/useConfiguraciónNegocio'
 
 import type {
   ConfirmarVentaInput,

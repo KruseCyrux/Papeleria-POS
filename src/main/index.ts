@@ -89,6 +89,11 @@ import {
   registrarIpcAuditoria
 } from './modules/auditoria/auditoria.service'
 
+import {
+  registrarIpcRespaldos
+} from './modules/respaldo/respaldo.service'
+
+
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
     name: app.getName(),
@@ -155,6 +160,9 @@ function registerIpcHandlers(): void {
 
   // Auditoría
   registrarIpcAuditoria()
+
+  // Respaldos y restauración de datos
+  registrarIpcRespaldos()
 }
 
 function createWindow(): void {

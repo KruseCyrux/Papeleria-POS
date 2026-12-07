@@ -1,3 +1,4 @@
+
 import { ipcMain } from 'electron'
 import { getDatabase } from '../../database'
 import { obtenerSesion } from '../auth/session.service'
@@ -359,7 +360,7 @@ function consultarAuditoria(
     ...parametros,
     filtros.limite,
     offset
-  ) as RegistroFila[]
+  ) as unknown as RegistroFila[]
 
   return {
     registros: filas.map(fila => ({
@@ -477,7 +478,7 @@ function consultarAutorizaciones(
     ...parametros,
     filtros.limite,
     (pagina - 1) * filtros.limite
-  ) as AutorizacionFila[]
+  ) as unknown as AutorizacionFila[]
 
   return {
     registros: filas,

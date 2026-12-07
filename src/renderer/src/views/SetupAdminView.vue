@@ -38,7 +38,7 @@ onMounted(async () => {
     const estado =
       await window.posAPI.requiereConfiguracionInicial()
 
-    if (!estado.requiereConfiguracion) {
+    if (!estado) {
       completado.value = true
       mensaje.value =
         'La configuración inicial ya fue realizada.'

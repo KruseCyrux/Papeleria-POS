@@ -1,3 +1,4 @@
+
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
@@ -8,6 +9,7 @@ const api = {}
 // ==========================================
 
 const posAPI = {
+
   // ========================================
   // INFORMACIÓN GENERAL
   // ========================================
@@ -44,7 +46,10 @@ const posAPI = {
     username: string
     password: string
   }) =>
-    ipcRenderer.invoke('auth:login', datos),
+    ipcRenderer.invoke(
+      'auth:login',
+      datos
+    ),
 
   obtenerSesion: () =>
     ipcRenderer.invoke('auth:session'),
@@ -56,7 +61,10 @@ const posAPI = {
     rol: 'ADMINISTRADOR' | 'CAJERO'
     password?: string
   }) =>
-    ipcRenderer.invoke('auth:change-role', datos),
+    ipcRenderer.invoke(
+      'auth:change-role',
+      datos
+    ),
 
   // ========================================
   // USUARIOS Y PERMISOS
@@ -76,7 +84,10 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('users:create', datos),
+    ipcRenderer.invoke(
+      'users:create',
+      datos
+    ),
 
   actualizarRolesUsuario: (datos: {
     usuarioId: number
@@ -136,7 +147,10 @@ const posAPI = {
       cantidadBase: number
     }>
   }) =>
-    ipcRenderer.invoke('catalog:save', datos),
+    ipcRenderer.invoke(
+      'catalog:save',
+      datos
+    ),
 
   cambiarEstadoCatalogo: (datos: {
     productoId: number
@@ -155,7 +169,10 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('catalog:delete', datos),
+    ipcRenderer.invoke(
+      'catalog:delete',
+      datos
+    ),
 
   // ========================================
   // INVENTARIO Y MOVIMIENTOS
@@ -233,7 +250,9 @@ const posAPI = {
       compraId
     ),
 
-  anularBorradorCompra: (compraId: number) =>
+  anularBorradorCompra: (
+    compraId: number
+  ) =>
     ipcRenderer.invoke(
       'purchases:void-draft',
       compraId
@@ -246,13 +265,17 @@ const posAPI = {
   obtenerCajaActual: () =>
     ipcRenderer.invoke('cash:current'),
 
-  abrirCaja: (fondoInicialCentavos: number) =>
+  abrirCaja: (
+    fondoInicialCentavos: number
+  ) =>
     ipcRenderer.invoke(
       'cash:open',
       fondoInicialCentavos
     ),
 
-  cerrarCaja: (efectivoContadoCentavos: number) =>
+  cerrarCaja: (
+    efectivoContadoCentavos: number
+  ) =>
     ipcRenderer.invoke(
       'cash:close',
       efectivoContadoCentavos
@@ -266,7 +289,10 @@ const posAPI = {
       presentacionId: number
       cantidad: number
     }>
-    metodo: 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'
+    metodo:
+      | 'EFECTIVO'
+      | 'TARJETA'
+      | 'TRANSFERENCIA'
     recibidoCentavos?: number
   }) =>
     ipcRenderer.invoke(
@@ -349,7 +375,9 @@ const posAPI = {
   // ========================================
 
   listarVentasCancelables: () =>
-    ipcRenderer.invoke('cancellations:list'),
+    ipcRenderer.invoke(
+      'cancellations:list'
+    ),
 
   cancelarVenta: (datos: {
     ventaId: number
@@ -360,8 +388,10 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('cancellations:confirm', datos),
-
+    ipcRenderer.invoke(
+      'cancellations:confirm',
+      datos
+    ),
 
   // ========================================
   // DEVOLUCIONES PARCIALES
@@ -384,8 +414,10 @@ const posAPI = {
       password: string
     }
   }) =>
-    ipcRenderer.invoke('returns:create', datos),
-
+    ipcRenderer.invoke(
+      'returns:create',
+      datos
+    ),
 
   // ========================================
   // REPORTES FINANCIEROS E HISTORIAL
@@ -407,19 +439,26 @@ const posAPI = {
   listarVentasParaTicket: () =>
     ipcRenderer.invoke('tickets:list'),
 
-  obtenerTicketVenta: (ventaId: number) =>
-    ipcRenderer.invoke('tickets:get', ventaId),
+  obtenerTicketVenta: (
+    ventaId: number
+  ) =>
+    ipcRenderer.invoke(
+      'tickets:get',
+      ventaId
+    ),
 
-// ========================================
+  // ========================================
   // REPORTES OPERATIVOS
   // ========================================
+
   obtenerReporteOperativo: (periodo: {
     desde: string
     hasta: string
-  }) => ipcRenderer.invoke(
-    'operational:report',
-    periodo
-  ),
+  }) =>
+    ipcRenderer.invoke(
+      'operational:report',
+      periodo
+    ),
 
   // ========================================
   // AUDITORÍA Y AUTORIZACIONES
@@ -436,7 +475,10 @@ const posAPI = {
     pagina: number
     limite: number
   }) =>
-    ipcRenderer.invoke('audit:list', filtros),
+    ipcRenderer.invoke(
+      'audit:list',
+      filtros
+    ),
 
   listarAutorizaciones: (filtros: {
     desde: string
@@ -446,8 +488,19 @@ const posAPI = {
     pagina: number
     limite: number
   }) =>
-    ipcRenderer.invoke('audit:authorizations', filtros),
+    ipcRenderer.invoke(
+      'audit:authorizations',
+      filtros
+    ),
 
+  // ========================================
+  // RESPALDOS Y RESTAURACIÓN DE DATOS
+  // ========================================
+
+  crearRespaldo: () =>
+    ipcRenderer.invoke(
+      'backup:create'
+    )
 }
 
 // ==========================================

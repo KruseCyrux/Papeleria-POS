@@ -462,7 +462,7 @@ function obtenerListado(): UsuarioListado[] {
     SELECT id, nombre, correo, username, activo, creado_en
     FROM usuarios
     ORDER BY nombre COLLATE NOCASE ASC, id ASC
-  `).all() as UsuarioFila[]
+  `).all() as unknown as UsuarioFila[]
 
   const roles = db.prepare(`
     SELECT usuario_id, rol

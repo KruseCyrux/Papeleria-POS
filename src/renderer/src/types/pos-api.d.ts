@@ -70,12 +70,46 @@ import type {
   PaginaAutorizaciones
 } from './auditoria'
 
+// ==========================================
+// ETAPA 26 — CONTROL DE CAJA
+// ==========================================
+
+import type {
+  JornadaCaja,
+  MovimientoCaja,
+  PeriodoCaja,
+  ReporteCaja,
+  TipoMovimientoManual
+} from './caja-control'
+
+// ==========================================
+// TIPOS GENERALES
+// ==========================================
+
 type RolUsuario = 'ADMINISTRADOR' | 'CAJERO'
+
+// ==========================================
+// INFORMACIÓN DE LA APLICACIÓN
+// ==========================================
+
+export interface InformacionAplicacion {
+  name: string
+  version: string
+  platform: string
+}
+
+// ==========================================
+// AUTORIZACIÓN ADMINISTRATIVA
+// ==========================================
 
 interface AutorizadorInput {
   username: string
   password: string
 }
+
+// ==========================================
+// USUARIOS
+// ==========================================
 
 interface UsuarioListado {
   id: number
@@ -108,14 +142,33 @@ interface CambiarEstadoUsuarioInput {
   autorizador?: AutorizadorInput
 }
 
+// ==========================================
+// MOVIMIENTOS MANUALES DE CAJA
+// ==========================================
+
+interface RegistrarMovimientoCajaInput {
+  tipo: TipoMovimientoManual
+  importeCentavos: number
+  motivo: string
+}
+
+// ==========================================
+// API PÚBLICA DEL PRELOAD
+// ==========================================
+
 interface PosAPI {
-  obtenerInformacion(): Promise<{
-    name: string
-    version: string
-    platform: string
-  }>
+
+  // ========================================
+  // INFORMACIÓN GENERAL
+  // ========================================
+
+  obtenerInformacion(): Promise<InformacionAplicacion>
 
   estadoBaseDatos(): Promise<unknown>
+
+  // ========================================
+  // CONFIGURACIÓN INICIAL
+  // ========================================
 
   requiereConfiguracionInicial(): Promise<boolean>
 
@@ -129,7 +182,11 @@ interface PosAPI {
     username: string
   }>
 
-   cambiarMiPassword(datos: {
+  // ========================================
+  // CONTRASEÑAS
+  // ========================================
+
+  cambiarMiPassword(datos: {
     actual: string
     nueva: string
     confirmacion: string
@@ -143,12 +200,10 @@ interface PosAPI {
     confirmacion: string
   }): Promise<{ ok: true }>
 
-  listarVentasCancelables(): Promise<VentaCancelable[]>
+  // ========================================
+  // SESIONES
+  // ========================================
 
-  cancelarVenta(
-    datos: CancelarVentaInput
-  ): Promise<ResultadoCancelacion>
-  
   iniciarSesion(datos: {
     username: string
     password: string
@@ -161,6 +216,10 @@ interface PosAPI {
   cambiarRol(
     datos: CambiarRolInput
   ): Promise<UsuarioSesion>
+
+  // ========================================
+  // GESTIÓN DE USUARIOS
+  // ========================================
 
   listarUsuarios(): Promise<UsuarioListado[]>
 
@@ -175,6 +234,10 @@ interface PosAPI {
   cambiarEstadoUsuario(
     datos: CambiarEstadoUsuarioInput
   ): Promise<{ ok: boolean }>
+
+  // ========================================
+  // CATÁLOGO DE PRODUCTOS
+  // ========================================
 
   listarCatalogo(): Promise<ProductoCatalogo[]>
 
@@ -196,6 +259,10 @@ interface PosAPI {
     autorizador: AutorizadorInput
   }): Promise<{ ok: boolean }>
 
+  // ========================================
+  // INVENTARIO
+  // ========================================
+
   listarInventario(): Promise<ProductoInventario[]>
 
   listarMovimientosInventario(
@@ -206,11 +273,19 @@ interface PosAPI {
     datos: AjustarInventarioInput
   ): Promise<ResultadoAjusteInventario>
 
+  // ========================================
+  // PROVEEDORES
+  // ========================================
+
   listarProveedores(): Promise<Proveedor[]>
 
   guardarProveedor(
     datos: GuardarProveedorInput
   ): Promise<{ id: number }>
+
+  // ========================================
+  // COMPRAS
+  // ========================================
 
   listarProductosCompra(): Promise<ProductoCompra[]>
 
@@ -231,54 +306,132 @@ interface PosAPI {
     compraId: number
   ): Promise<{ ok: true }>
 
+  // ========================================
+  // CAJA — APERTURA Y CIERRE
+  // ========================================
+
   obtenerCajaActual(): Promise<SesionCaja | null>
 
   abrirCaja(
     fondoInicialCentavos: number
   ): Promise<{ id: number }>
 
-cerrarCaja(
-  efectivoContadoCentavos: number
-): Promise<ResultadoCierreCaja>
+  cerrarCaja(
+    efectivoContadoCentavos: number
+  ): Promise<ResultadoCierreCaja>
 
-listarPresentacionesVenta(): Promise<PresentacionVenta[]>
+  // ========================================
+  // CONTROL FINANCIERO DE CAJA
+  // ETAPA 26 — MÉTODOS AGREGADOS
+  // ========================================
 
-confirmarVenta(
-  datos: ConfirmarVentaInput
-): Promise<ResultadoVenta>
+  reporteControlCaja(
+    periodo: PeriodoCaja
+  ): Promise<ReporteCaja>
 
-listarVentasRecientes(): Promise<ResumenVenta[]>
+  jornadasControlCaja(
+    periodo: PeriodoCaja
+  ): Promise<JornadaCaja[]>
 
-listarVentasParaDevolucion(): Promise<VentaParaDevolucion[]>
+  movimientosControlCaja(
+    periodo: PeriodoCaja
+  ): Promise<MovimientoCaja[]>
 
-registrarDevolucion(
-  datos: RegistrarDevolucionInput
-): Promise<ResultadoDevolucion>
+  registrarMovimientoCaja(
+    datos: RegistrarMovimientoCajaInput
+  ): Promise<{ ok: true }>
 
-obtenerReporteFinanciero(
-  periodo: PeriodoFinanciero
-): Promise<ReporteFinancieroCompleto>
+  // ========================================
+  // VENTAS
+  // ========================================
 
-listarVentasParaTicket(): Promise<VentaParaTicket[]>
+  listarPresentacionesVenta(): Promise<PresentacionVenta[]>
 
-obtenerTicketVenta(
-  ventaId: number
-): Promise<TicketVenta>
+  confirmarVenta(
+    datos: ConfirmarVentaInput
+  ): Promise<ResultadoVenta>
 
-obtenerReporteOperativo(
-  periodo: PeriodoOperativo
-): Promise<ReporteOperativo>
+  listarVentasRecientes(): Promise<ResumenVenta[]>
 
-obtenerOpcionesAuditoria(): Promise<OpcionesAuditoria>
+  // ========================================
+  // CANCELACIONES
+  // ========================================
 
-listarAuditoria(
-  filtros: FiltrosAuditoria
-): Promise<PaginaAuditoria>
+  listarVentasCancelables(): Promise<VentaCancelable[]>
 
-listarAutorizaciones(
-  filtros: FiltrosAuditoria
-): Promise<PaginaAutorizaciones>
+  cancelarVenta(
+    datos: CancelarVentaInput
+  ): Promise<ResultadoCancelacion>
+
+  // ========================================
+  // DEVOLUCIONES
+  // ========================================
+
+  listarVentasParaDevolucion(): Promise<VentaParaDevolucion[]>
+
+  registrarDevolucion(
+    datos: RegistrarDevolucionInput
+  ): Promise<ResultadoDevolucion>
+
+  // ========================================
+  // REPORTES FINANCIEROS
+  // ========================================
+
+  obtenerReporteFinanciero(
+    periodo: PeriodoFinanciero
+  ): Promise<ReporteFinancieroCompleto>
+
+  // ========================================
+  // TICKETS
+  // ========================================
+
+  listarVentasParaTicket(): Promise<VentaParaTicket[]>
+
+  obtenerTicketVenta(
+    ventaId: number
+  ): Promise<TicketVenta>
+
+  // ========================================
+  // REPORTES OPERATIVOS
+  // ========================================
+
+  obtenerReporteOperativo(
+    periodo: PeriodoOperativo
+  ): Promise<ReporteOperativo>
+
+  // ========================================
+  // AUDITORÍA
+  // ========================================
+
+  obtenerOpcionesAuditoria(): Promise<OpcionesAuditoria>
+
+  listarAuditoria(
+    filtros: FiltrosAuditoria
+  ): Promise<PaginaAuditoria>
+
+  listarAutorizaciones(
+    filtros: FiltrosAuditoria
+  ): Promise<PaginaAutorizaciones>
+
+  // ========================================
+  // RESPALDOS SQLITE
+  // ========================================
+
+  crearRespaldo(): Promise<
+    | {
+        cancelado: true
+      }
+    | {
+        cancelado: false
+        archivo: string
+        bytes: number
+      }
+  >
 }
+
+// ==========================================
+// DECLARACIONES GLOBALES
+// ==========================================
 
 declare global {
   interface Window {

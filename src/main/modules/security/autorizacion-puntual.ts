@@ -1,11 +1,12 @@
+
 import {
   exigirSesionActiva,
   type ContextoSeguridad
 } from './permisos.service'
 
-import {
-  verificarCredencialesAdministrador
-} from '../auth/auth.service'
+// ==========================================
+// TIPOS DE OPERACIONES RESTRINGIDAS
+// ==========================================
 
 export type OperacionRestringida =
   | 'CANCELAR_VENTA'
@@ -13,6 +14,10 @@ export type OperacionRestringida =
   | 'AJUSTAR_INVENTARIO'
   | 'CAMBIAR_PRECIO'
   | 'AUTORIZAR_CIERRE'
+
+// ==========================================
+// INTERFACES
+// ==========================================
 
 export interface CredencialesAutorizador {
   username: string
@@ -38,6 +43,10 @@ export interface ContextoAutorizado {
   motivo: string
 }
 
+// ==========================================
+// TIPOS DE FUNCIONES
+// ==========================================
+
 export type VerificadorAdministrador = (
   username: string,
   password: string
@@ -46,6 +55,10 @@ export type VerificadorAdministrador = (
 export type RegistrarOperacionAutorizada<T> = (
   contexto: ContextoAutorizado
 ) => T
+
+// ==========================================
+// AUTORIZACIÓN PUNTUAL
+// ==========================================
 
 /**
  * Ejecuta una autorización sin entregar
@@ -61,9 +74,18 @@ export async function autorizarYEjecutar<T>(
   verificarAdministrador: VerificadorAdministrador,
   ejecutar: RegistrarOperacionAutorizada<T>
 ): Promise<T> {
+
+  // ========================================
+  // VERIFICAR SESIÓN DEL SOLICITANTE
+  // ========================================
+
   const solicitante = exigirSesionActiva(
     webContentsId
   )
+
+  // ========================================
+  // VALIDAR OPERACIÓN RESTRINGIDA
+  // ========================================
 
   if (
     !solicitud ||
@@ -80,6 +102,10 @@ export async function autorizarYEjecutar<T>(
     )
   }
 
+  // ========================================
+  // VALIDAR MOTIVO
+  // ========================================
+
   const motivo = solicitud.motivo?.trim()
 
   if (
@@ -91,6 +117,10 @@ export async function autorizarYEjecutar<T>(
       'Escribe un motivo de entre 5 y 500 caracteres.'
     )
   }
+
+  // ========================================
+  // VALIDAR CREDENCIALES
+  // ========================================
 
   const username =
     solicitud.credenciales?.username?.trim()
@@ -111,6 +141,10 @@ export async function autorizarYEjecutar<T>(
     )
   }
 
+  // ========================================
+  // VERIFICAR ADMINISTRADOR
+  // ========================================
+
   const autorizador = await verificarAdministrador(
     username,
     password
@@ -122,12 +156,18 @@ export async function autorizarYEjecutar<T>(
     )
   }
 
-  // La verificación anterior no modifica el rol
-  // del usuario que inició la operación.
+  // ========================================
+  // EJECUTAR OPERACIÓN AUTORIZADA
+  // ========================================
+
+  // La verificación anterior no modifica
+  // el rol del usuario solicitante.
   //
-  // Ejecutar debe comprobar nuevamente los
-  // invariantes del negocio y registrar toda
-  // la evidencia en una transacción.
+  // La operación ejecutada debe comprobar
+  // nuevamente las condiciones del negocio
+  // y registrar la evidencia correspondiente
+  // dentro de una transacción.
+
   return ejecutar({
     solicitante,
     autorizador,

@@ -1,3 +1,4 @@
+
 import { ipcMain } from 'electron'
 import { getDatabase } from '../../database'
 import { obtenerSesion } from '../auth/session.service'
@@ -151,7 +152,9 @@ function seguro(
 // VENTAS Y DEVOLUCIONES
 // ==========================================
 
-function consultarDetalles(periodo: Periodo): DetalleVenta[] {
+function consultarDetalles(
+  periodo: Periodo
+): DetalleVenta[] {
   return db().prepare(`
     SELECT
       vd.id,
@@ -177,7 +180,7 @@ function consultarDetalles(periodo: Periodo): DetalleVenta[] {
   `).all(
     periodo.desde,
     periodo.hasta
-  ) as DetalleVenta[]
+  ) as unknown as DetalleVenta[]
 }
 
 function consultarDevoluciones(
@@ -201,7 +204,7 @@ function consultarDevoluciones(
   `).all(
     periodo.desde,
     periodo.hasta
-  ) as DetalleDevuelto[]
+  ) as unknown as DetalleDevuelto[]
 }
 
 function acumularPresentaciones(periodo: Periodo) {
@@ -234,10 +237,12 @@ function acumularPresentaciones(periodo: Periodo) {
       detalle.cantidad,
       'cantidad vendida'
     )
+
     const ingresoBruto = entero(
       detalle.subtotalCentavos,
       'subtotal de venta'
     )
+
     const costoBruto = entero(
       detalle.costoTotalMicro,
       'costo histórico'
@@ -265,6 +270,7 @@ function acumularPresentaciones(periodo: Periodo) {
         registro.cantidad,
         'cantidad devuelta'
       )
+
       const importe = entero(
         registro.importeCentavos,
         'importe devuelto'
@@ -437,7 +443,7 @@ function consultarExistenciasBajas() {
       CASE WHEN stock_base = 0 THEN 0 ELSE 1 END,
       stock_base ASC,
       nombre COLLATE NOCASE
-  `).all() as StockFila[]
+  `).all() as unknown as StockFila[]
 
   return filas.map((fila) => ({
     productoId: fila.productoId,
@@ -462,7 +468,9 @@ function consultarExistenciasBajas() {
 // COMPRAS POR PROVEEDOR
 // ==========================================
 
-function consultarComprasPorProveedor(periodo: Periodo) {
+function consultarComprasPorProveedor(
+  periodo: Periodo
+) {
   const filas = db().prepare(`
     SELECT
       c.proveedor_id AS proveedorId,
@@ -478,7 +486,7 @@ function consultarComprasPorProveedor(periodo: Periodo) {
   `).all(
     periodo.desde,
     periodo.hasta
-  ) as CompraFila[]
+  ) as unknown as CompraFila[]
 
   const acumulado = new Map<
     number,

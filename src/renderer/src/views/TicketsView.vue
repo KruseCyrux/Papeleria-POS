@@ -5,7 +5,6 @@ import {
   Search,
   RefreshCw,
   Eye,
-  X
 } from 'lucide-vue-next'
 
 import TicketComprobante from '../components/TicketComprobante.vue'

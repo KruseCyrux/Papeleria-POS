@@ -1,7 +1,13 @@
 import { ipcMain } from 'electron'
 import { getDatabase } from '../../database'
 import { obtenerSesion } from '../auth/session.service'
-import { ejecutarConAutorizacion } from '../security/autorizacion-operaciones.service'
+import {
+  ejecutarConAutorizacion
+} from '../security/autorizacion-operaciones.service'
+
+// ==========================================
+// TIPOS
+// ==========================================
 
 type Metodo = 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'
 
@@ -56,6 +62,10 @@ function db() {
   return getDatabase()
 }
 
+// ==========================================
+// VALIDACIONES NUMÉRICAS
+// ==========================================
+
 function entero(
   valor: unknown,
   campo: string,
@@ -86,6 +96,10 @@ function numeroSeguro(
   return Number(valor)
 }
 
+// ==========================================
+// TRANSACCIÓN SQLITE
+// ==========================================
+
 function transaccion<T>(operacion: () => T): T {
   const database = db()
   database.exec('BEGIN IMMEDIATE')
@@ -100,7 +114,13 @@ function transaccion<T>(operacion: () => T): T {
   }
 }
 
-function sesionRequerida(webContentsId: number): number {
+// ==========================================
+// CONTROL DE SESIÓN
+// ==========================================
+
+function sesionRequerida(
+  webContentsId: number
+): number {
   const sesion = obtenerSesion(webContentsId)
 
   if (
@@ -124,13 +144,15 @@ function buscarPago(ventaId: number): Metodo | null {
     SELECT metodo, importe_centavos
     FROM venta_pagos
     WHERE venta_id = ?
-  `).all(ventaId) as PagoFila[]
+  `).all(ventaId) as unknown as PagoFila[]
 
   const venta = db().prepare(`
     SELECT total_centavos AS total
     FROM ventas
     WHERE id = ?
-  `).get(ventaId) as { total: number } | undefined
+  `).get(ventaId) as {
+    total: number
+  } | undefined
 
   if (
     !venta ||
@@ -143,27 +165,41 @@ function buscarPago(ventaId: number): Metodo | null {
   return pagos[0].metodo
 }
 
-function importeYaDevuelto(ventaId: number): number {
+function importeYaDevuelto(
+  ventaId: number
+): number {
   const resultado = db().prepare(`
     SELECT COALESCE(SUM(total_centavos), 0) AS total
     FROM devoluciones
     WHERE venta_id = ?
-  `).get(ventaId) as { total: number }
+  `).get(ventaId) as {
+    total: number
+  }
 
   return resultado.total
 }
 
-function cantidadDevuelta(detalleId: number): number {
+function cantidadDevuelta(
+  detalleId: number
+): number {
   const resultado = db().prepare(`
     SELECT COALESCE(SUM(dd.cantidad), 0) AS total
     FROM devolucion_detalles dd
+
     INNER JOIN devoluciones d
       ON d.id = dd.devolucion_id
+
     WHERE dd.venta_detalle_id = ?
-  `).get(detalleId) as { total: number }
+  `).get(detalleId) as {
+    total: number
+  }
 
   return resultado.total
 }
+
+// ==========================================
+// DETALLES DE VENTA
+// ==========================================
 
 function obtenerDetallesVenta(ventaId: number) {
   return db().prepare(`
@@ -177,17 +213,27 @@ function obtenerDetallesVenta(ventaId: number) {
       vd.descripcion_historica AS descripcion,
       pp.producto_id,
       p.tipo AS tipo_producto
+
     FROM venta_detalles vd
+
     INNER JOIN presentaciones_producto pp
       ON pp.id = vd.presentacion_id
+
     INNER JOIN productos p
       ON p.id = pp.producto_id
+
     WHERE vd.venta_id = ?
     ORDER BY vd.id
-  `).all(ventaId) as Array<DetalleFila & {
-    descripcion: string
-  }>
+  `).all(ventaId) as unknown as Array<
+    DetalleFila & {
+      descripcion: string
+    }
+  >
 }
+
+// ==========================================
+// LISTAR VENTAS PARA DEVOLUCIÓN
+// ==========================================
 
 function listarVentasDevolucion() {
   const ventas = db().prepare(`
@@ -197,8 +243,12 @@ function listarVentasDevolucion() {
       v.fecha,
       v.total_centavos AS totalCentavos,
       u.nombre AS vendedor
+
     FROM ventas v
-    INNER JOIN usuarios u ON u.id = v.usuario_id
+
+    INNER JOIN usuarios u
+      ON u.id = v.usuario_id
+
     WHERE v.estado = 'CONFIRMADA'
     ORDER BY v.id DESC
     LIMIT 100
@@ -216,11 +266,14 @@ function listarVentasDevolucion() {
     if (!metodo) return []
 
     const detalles = obtenerDetallesVenta(venta.id)
-      .filter((detalle) =>
-        detalle.tipo_producto === 'PRODUCTO'
+      .filter(
+        detalle =>
+          detalle.tipo_producto === 'PRODUCTO'
       )
       .map((detalle) => {
-        const devuelta = cantidadDevuelta(detalle.id)
+        const devuelta = cantidadDevuelta(
+          detalle.id
+        )
 
         return {
           ventaDetalleId: detalle.id,
@@ -233,8 +286,9 @@ function listarVentasDevolucion() {
             detalle.precio_unitario_centavos
         }
       })
-      .filter((detalle) =>
-        detalle.cantidadDisponible > 0
+      .filter(
+        detalle =>
+          detalle.cantidadDisponible > 0
       )
 
     if (!detalles.length) return []
@@ -242,20 +296,24 @@ function listarVentasDevolucion() {
     return [{
       ...venta,
       metodo,
-      devueltoCentavos: importeYaDevuelto(venta.id),
+      devueltoCentavos:
+        importeYaDevuelto(venta.id),
       detalles
     }]
   })
 }
 
 // ==========================================
-// VALIDACIONES
+// VALIDAR SOLICITUD
 // ==========================================
 
 function validarSolicitud(
   entrada: Solicitud
 ): void {
-  if (!entrada || typeof entrada !== 'object') {
+  if (
+    !entrada ||
+    typeof entrada !== 'object'
+  ) {
     throw new Error('Solicitud inválida.')
   }
 
@@ -284,8 +342,15 @@ function validarSolicitud(
   const usados = new Set<number>()
 
   for (const detalle of entrada.detalles) {
-    entero(detalle.ventaDetalleId, 'Detalle')
-    entero(detalle.cantidad, 'Cantidad')
+    entero(
+      detalle.ventaDetalleId,
+      'Detalle'
+    )
+
+    entero(
+      detalle.cantidad,
+      'Cantidad'
+    )
 
     if (
       typeof detalle.reingresaInventario !== 'boolean'
@@ -295,11 +360,17 @@ function validarSolicitud(
       )
     }
 
-    if (usados.has(detalle.ventaDetalleId)) {
-      throw new Error('Hay detalles repetidos.')
+    if (
+      usados.has(detalle.ventaDetalleId)
+    ) {
+      throw new Error(
+        'Hay detalles repetidos.'
+      )
     }
 
-    usados.add(detalle.ventaDetalleId)
+    usados.add(
+      detalle.ventaDetalleId
+    )
   }
 
   if (
@@ -325,7 +396,9 @@ function cajaAbierta(): number {
     FROM sesiones_caja
     WHERE estado = 'ABIERTA'
     LIMIT 1
-  `).get() as { id: number } | undefined
+  `).get() as {
+    id: number
+  } | undefined
 
   if (!fila) {
     throw new Error(
@@ -336,7 +409,9 @@ function cajaAbierta(): number {
   return fila.id
 }
 
-function efectivoEsperado(sesionId: number): bigint {
+function efectivoEsperado(
+  sesionId: number
+): bigint {
   const sesion = db().prepare(`
     SELECT fondo_inicial_centavos AS fondo
     FROM sesiones_caja
@@ -347,10 +422,14 @@ function efectivoEsperado(sesionId: number): bigint {
   } | undefined
 
   if (!sesion) {
-    throw new Error('La caja no está abierta.')
+    throw new Error(
+      'La caja no está abierta.'
+    )
   }
 
-  let saldo = BigInt(sesion.fondo)
+  let saldo = BigInt(
+    sesion.fondo
+  )
 
   const movimientos = db().prepare(`
     SELECT tipo, importe_centavos
@@ -363,18 +442,24 @@ function efectivoEsperado(sesionId: number): bigint {
   }>
 
   for (const movimiento of movimientos) {
-    const importe = BigInt(movimiento.importe_centavos)
+    const importe = BigInt(
+      movimiento.importe_centavos
+    )
 
     if (
-      ['VENTA', 'APORTACION', 'OTRA_ENTRADA'].includes(
-        movimiento.tipo
-      )
+      [
+        'VENTA',
+        'APORTACION',
+        'OTRA_ENTRADA'
+      ].includes(movimiento.tipo)
     ) {
       saldo += importe
     } else if (
-      ['REEMBOLSO', 'RETIRO', 'OTRA_SALIDA'].includes(
-        movimiento.tipo
-      )
+      [
+        'REEMBOLSO',
+        'RETIRO',
+        'OTRA_SALIDA'
+      ].includes(movimiento.tipo)
     ) {
       saldo -= importe
     } else {
@@ -395,403 +480,538 @@ async function registrarDevolucion(
   webContentsId: number,
   entrada: Solicitud
 ) {
-  sesionRequerida(webContentsId)
-  validarSolicitud(entrada)
+  sesionRequerida(
+    webContentsId
+  )
+
+  validarSolicitud(
+    entrada
+  )
 
   return ejecutarConAutorizacion(
     webContentsId,
     entrada.autorizador,
-    ({ solicitanteId, administradorId, validarVigencia }) =>
+    ({
+      solicitanteId,
+      administradorId,
+      validarVigencia
+    }) =>
       transaccion(() => {
+        // La sesión y la autorización deben
+        // seguir vigentes antes de registrar
+        // cualquier cambio.
+
         validarVigencia()
+
         const adminId = administradorId
 
-      const venta = db().prepare(`
-      SELECT
-        id,
-        folio,
-        estado,
-        total_centavos,
-        sesion_caja_id
-      FROM ventas
-      WHERE id = ?
-    `).get(entrada.ventaId) as VentaFila | undefined
+        // ==================================
+        // VALIDAR VENTA
+        // ==================================
 
-    if (
-      !venta ||
-      venta.estado !== 'CONFIRMADA'
-    ) {
-      throw new Error(
-        'La venta no existe o no admite devoluciones.'
-      )
-    }
+        const venta = db().prepare(`
+          SELECT
+            id,
+            folio,
+            estado,
+            total_centavos,
+            sesion_caja_id
+          FROM ventas
+          WHERE id = ?
+        `).get(
+          entrada.ventaId
+        ) as VentaFila | undefined
 
-    const metodo = buscarPago(venta.id)
+        if (
+          !venta ||
+          venta.estado !== 'CONFIRMADA'
+        ) {
+          throw new Error(
+            'La venta no existe o no admite devoluciones.'
+          )
+        }
 
-    if (!metodo) {
-      throw new Error(
-        'La venta tiene pagos no compatibles con este flujo.'
-      )
-    }
+        // ==================================
+        // VALIDAR MÉTODO DE PAGO
+        // ==================================
 
-    const sesionActual = cajaAbierta()
-
-    if (
-      metodo !== 'EFECTIVO' &&
-      entrada.reembolsoExternoConfirmado !== true
-    ) {
-      throw new Error(
-        'Confirma que el reembolso externo ya se realizó.'
-      )
-    }
-
-    const originales = obtenerDetallesVenta(venta.id)
-    const preparados: Array<{
-      detalle: DetalleFila
-      entrada: LineaInput
-      importe: number
-    }> = []
-
-    let total = 0n
-
-    for (const linea of entrada.detalles) {
-      const detalle = originales.find(
-        (item) => item.id === linea.ventaDetalleId
-      )
-
-      if (
-        !detalle ||
-        detalle.tipo_producto !== 'PRODUCTO'
-      ) {
-        throw new Error(
-          'Solo se admiten devoluciones de productos físicos.'
+        const metodo = buscarPago(
+          venta.id
         )
-      }
 
-      const previamenteDevuelto =
-        cantidadDevuelta(detalle.id)
+        if (!metodo) {
+          throw new Error(
+            'La venta tiene pagos no compatibles con este flujo.'
+          )
+        }
 
-      if (
-        linea.cantidad >
-        detalle.cantidad - previamenteDevuelto
-      ) {
-        throw new Error(
-          `La cantidad supera las unidades disponibles de ${detalle.descripcion ?? detalle.id}.`
+        // ==================================
+        // VALIDAR CAJA ABIERTA
+        // ==================================
+
+        const sesionActual = cajaAbierta()
+
+        if (
+          metodo !== 'EFECTIVO' &&
+          entrada.reembolsoExternoConfirmado !== true
+        ) {
+          throw new Error(
+            'Confirma que el reembolso externo ya se realizó.'
+          )
+        }
+
+        // ==================================
+        // PREPARAR DETALLES
+        // ==================================
+
+        const originales = obtenerDetallesVenta(
+          venta.id
         )
-      }
 
-      const importe = numeroSeguro(
-        BigInt(linea.cantidad) *
-          BigInt(detalle.precio_unitario_centavos),
-        'Importe'
-      )
+        const preparados: Array<{
+          detalle: DetalleFila
+          entrada: LineaInput
+          importe: number
+        }> = []
 
-      preparados.push({
-        detalle,
-        entrada: linea,
-        importe
-      })
+        let total = 0n
 
-      total += BigInt(importe)
-    }
+        for (const linea of entrada.detalles) {
+          const detalle = originales.find(
+            item =>
+              item.id === linea.ventaDetalleId
+          )
 
-    const importeTotal = numeroSeguro(
-      total,
-      'Total de devolución'
-    )
+          if (
+            !detalle ||
+            detalle.tipo_producto !== 'PRODUCTO'
+          ) {
+            throw new Error(
+              'Solo se admiten devoluciones de productos físicos.'
+            )
+          }
 
-    if (importeTotal <= 0) {
-      throw new Error(
-        'La devolución debe tener un importe mayor que cero.'
-      )
-    }
+          const previamenteDevuelto =
+            cantidadDevuelta(
+              detalle.id
+            )
 
-    if (
-      total + BigInt(importeYaDevuelto(venta.id)) >
-      BigInt(venta.total_centavos)
-    ) {
-      throw new Error(
-        'El importe devuelto supera el total vendido.'
-      )
-    }
+          if (
+            linea.cantidad >
+            detalle.cantidad -
+              previamenteDevuelto
+          ) {
+            throw new Error(
+              `La cantidad supera las unidades disponibles de ${detalle.descripcion ?? detalle.id}.`
+            )
+          }
 
-    if (
-      metodo === 'EFECTIVO' &&
-      efectivoEsperado(sesionActual) < total
-    ) {
-      throw new Error(
-        'No hay efectivo esperado suficiente para reembolsar.'
-      )
-    }
+          const importe = numeroSeguro(
+            BigInt(linea.cantidad) *
+              BigInt(
+                detalle.precio_unitario_centavos
+              ),
+            'Importe'
+          )
 
-    const fecha = new Date().toISOString()
-    const motivo = entrada.motivo.trim()
+          preparados.push({
+            detalle,
+            entrada: linea,
+            importe
+          })
 
-    const autorizacion = db().prepare(`
-      INSERT INTO autorizaciones (
-        solicitante_id,
-        autorizador_id,
-        operacion,
-        motivo,
-        fecha
-      )
-      VALUES (?, ?, 'REGISTRAR_DEVOLUCION', ?, ?)
-    `).run(
-      solicitanteId,
-      adminId,
-      motivo,
-      fecha
-    )
+          total += BigInt(importe)
+        }
 
-    const autorizacionId =
-      Number(autorizacion.lastInsertRowid)
-
-    const devolucion = db().prepare(`
-      INSERT INTO devoluciones (
-        venta_id,
-        usuario_id,
-        autorizacion_id,
-        fecha,
-        motivo,
-        total_centavos
-      )
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(
-      venta.id,
-      solicitanteId,
-      autorizacionId,
-      fecha,
-      motivo,
-      importeTotal
-    )
-
-    const devolucionId =
-      Number(devolucion.lastInsertRowid)
-
-    for (const item of preparados) {
-      const { detalle, entrada: linea, importe } = item
-
-      db().prepare(`
-        INSERT INTO devolucion_detalles (
-          devolucion_id,
-          venta_detalle_id,
-          cantidad,
-          reingresa_inventario,
-          importe_centavos
+        const importeTotal = numeroSeguro(
+          total,
+          'Total de devolución'
         )
-        VALUES (?, ?, ?, ?, ?)
-      `).run(
-        devolucionId,
-        detalle.id,
-        linea.cantidad,
-        linea.reingresaInventario ? 1 : 0,
-        importe
-      )
 
-      if (!linea.reingresaInventario) {
-        continue
-      }
+        if (importeTotal <= 0) {
+          throw new Error(
+            'La devolución debe tener un importe mayor que cero.'
+          )
+        }
 
-      const movimientoOriginal = db().prepare(`
-        SELECT
-          producto_id,
-          cantidad_delta,
-          costo_total_micro
-        FROM movimientos_inventario
-        WHERE venta_detalle_id = ?
-          AND tipo = 'VENTA'
-        LIMIT 1
-      `).get(detalle.id) as MovimientoOriginal | undefined
+        // ==================================
+        // VALIDAR IMPORTE DEVUELTO
+        // ==================================
 
-      if (
-        !movimientoOriginal ||
-        movimientoOriginal.producto_id !==
-          detalle.producto_id
-      ) {
-        throw new Error(
-          'No se encontró el movimiento original de inventario.'
-        )
-      }
+        if (
+          total +
+            BigInt(
+              importeYaDevuelto(venta.id)
+            ) >
+          BigInt(venta.total_centavos)
+        ) {
+          throw new Error(
+            'El importe devuelto supera el total vendido.'
+          )
+        }
 
-      const unidadesVendidas =
-        BigInt(-movimientoOriginal.cantidad_delta)
+        // ==================================
+        // VALIDAR EFECTIVO
+        // ==================================
 
-      if (
-        unidadesVendidas <= 0n ||
-        unidadesVendidas % BigInt(detalle.cantidad) !== 0n
-      ) {
-        throw new Error(
-          'No se puede determinar el consumo histórico.'
-        )
-      }
+        if (
+          metodo === 'EFECTIVO' &&
+          efectivoEsperado(sesionActual) < total
+        ) {
+          throw new Error(
+            'No hay efectivo esperado suficiente para reembolsar.'
+          )
+        }
 
-      const cantidadBase = numeroSeguro(
-        (unidadesVendidas / BigInt(detalle.cantidad)) *
-          BigInt(linea.cantidad),
-        'Existencias devueltas'
-      )
+        const fecha = new Date().toISOString()
+        const motivo = entrada.motivo.trim()
 
-      const costoDevuelto = numeroSeguro(
-        (
-          BigInt(
-            movimientoOriginal.costo_total_micro ?? 0
-          ) * BigInt(linea.cantidad)
-        ) / BigInt(detalle.cantidad),
-        'Costo histórico'
-      )
+        // ==================================
+        // REGISTRAR AUTORIZACIÓN
+        // ==================================
 
-      const producto = db().prepare(`
-        SELECT stock_base
-        FROM productos
-        WHERE id = ?
-          AND tipo = 'PRODUCTO'
-      `).get(detalle.producto_id) as {
-        stock_base: number
-      } | undefined
-
-      if (!producto) {
-        throw new Error(
-          'El producto original ya no está disponible.'
-        )
-      }
-
-      const stockNuevo = numeroSeguro(
-        BigInt(producto.stock_base) +
-          BigInt(cantidadBase),
-        'Stock nuevo'
-      )
-
-      db().prepare(`
-        INSERT INTO movimientos_inventario (
-          producto_id,
-          usuario_id,
-          autorizacion_id,
-          tipo,
-          cantidad_delta,
-          stock_anterior,
-          stock_nuevo,
-          costo_total_micro,
-          venta_detalle_id,
-          referencia_tipo,
-          referencia_id,
+        const autorizacion = db().prepare(`
+          INSERT INTO autorizaciones (
+            solicitante_id,
+            autorizador_id,
+            operacion,
+            motivo,
+            fecha
+          )
+          VALUES (
+            ?, ?, 'REGISTRAR_DEVOLUCION', ?, ?
+          )
+        `).run(
+          solicitanteId,
+          adminId,
           motivo,
           fecha
         )
-        VALUES (
-          ?, ?, ?, 'DEVOLUCION', ?, ?, ?, ?,
-          ?, 'DEVOLUCION', ?, ?, ?
+
+        const autorizacionId = Number(
+          autorizacion.lastInsertRowid
         )
-      `).run(
-        detalle.producto_id,
-        solicitanteId,
-        autorizacionId,
-        cantidadBase,
-        producto.stock_base,
-        stockNuevo,
-        costoDevuelto,
-        detalle.id,
-        devolucionId,
-        motivo,
-        fecha
-      )
-    }
 
-    db().prepare(`
-      INSERT INTO reembolsos (
-        devolucion_id,
-        metodo,
-        importe_centavos,
-        fecha
-      )
-      VALUES (?, ?, ?, ?)
-    `).run(
-      devolucionId,
-      metodo,
-      importeTotal,
-      fecha
-    )
+        // ==================================
+        // REGISTRAR DEVOLUCIÓN
+        // ==================================
 
-    db().prepare(`
-      INSERT INTO movimientos_caja (
-        sesion_caja_id,
-        usuario_id,
-        tipo,
-        metodo,
-        importe_centavos,
-        referencia_tipo,
-        referencia_id,
-        motivo,
-        fecha
-      )
-      VALUES (
-        ?, ?, 'REEMBOLSO', ?, ?,
-        'DEVOLUCION', ?, ?, ?
-      )
-    `).run(
-      sesionActual,
-      solicitanteId,
-      metodo,
-      importeTotal,
-      devolucionId,
-      motivo,
-      fecha
-    )
+        const devolucion = db().prepare(`
+          INSERT INTO devoluciones (
+            venta_id,
+            usuario_id,
+            autorizacion_id,
+            fecha,
+            motivo,
+            total_centavos
+          )
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(
+          venta.id,
+          solicitanteId,
+          autorizacionId,
+          fecha,
+          motivo,
+          importeTotal
+        )
 
-    db().prepare(`
-      INSERT INTO auditoria (
-        usuario_id,
-        autorizacion_id,
-        accion,
-        entidad,
-        entidad_id,
-        datos_anteriores,
-        datos_nuevos,
-        fecha
-      )
-      VALUES (
-        ?, ?, 'REGISTRAR_DEVOLUCION',
-        'devoluciones', ?, NULL, ?, ?
-      )
-    `).run(
-      solicitanteId,
-      autorizacionId,
-      devolucionId,
-      JSON.stringify({
-        ventaId: venta.id,
-        folio: venta.folio,
-        metodo,
-        importeCentavos: importeTotal,
-        autorizadorId: adminId,
-        detalles: preparados.map((item) => ({
-          ventaDetalleId: item.detalle.id,
-          cantidad: item.entrada.cantidad,
-          reingresaInventario:
-            item.entrada.reingresaInventario
-        }))
-      }),
-      fecha
-    )
+        const devolucionId = Number(
+          devolucion.lastInsertRowid
+        )
 
-      return {
-        ok: true as const,
-        devolucionId,
-        folioVenta: venta.folio,
-        metodo,
-        importeCentavos: importeTotal
-      }
+        // ==================================
+        // REGISTRAR DETALLES
+        // ==================================
+
+        for (const item of preparados) {
+          const {
+            detalle,
+            entrada: linea,
+            importe
+          } = item
+
+          db().prepare(`
+            INSERT INTO devolucion_detalles (
+              devolucion_id,
+              venta_detalle_id,
+              cantidad,
+              reingresa_inventario,
+              importe_centavos
+            )
+            VALUES (?, ?, ?, ?, ?)
+          `).run(
+            devolucionId,
+            detalle.id,
+            linea.cantidad,
+            linea.reingresaInventario ? 1 : 0,
+            importe
+          )
+
+          if (!linea.reingresaInventario) {
+            continue
+          }
+
+          // ==================================
+          // MOVIMIENTO ORIGINAL
+          // ==================================
+
+          const movimientoOriginal = db().prepare(`
+            SELECT
+              producto_id,
+              cantidad_delta,
+              costo_total_micro
+            FROM movimientos_inventario
+            WHERE venta_detalle_id = ?
+              AND tipo = 'VENTA'
+            LIMIT 1
+          `).get(
+            detalle.id
+          ) as MovimientoOriginal | undefined
+
+          if (
+            !movimientoOriginal ||
+            movimientoOriginal.producto_id !==
+              detalle.producto_id
+          ) {
+            throw new Error(
+              'No se encontró el movimiento original de inventario.'
+            )
+          }
+
+          const unidadesVendidas = BigInt(
+            -movimientoOriginal.cantidad_delta
+          )
+
+          if (
+            unidadesVendidas <= 0n ||
+            unidadesVendidas %
+              BigInt(detalle.cantidad) !== 0n
+          ) {
+            throw new Error(
+              'No se puede determinar el consumo histórico.'
+            )
+          }
+
+          // ==================================
+          // CALCULAR EXISTENCIAS DEVUELTAS
+          // ==================================
+
+          const cantidadBase = numeroSeguro(
+            (
+              unidadesVendidas /
+              BigInt(detalle.cantidad)
+            ) *
+              BigInt(linea.cantidad),
+            'Existencias devueltas'
+          )
+
+          // ==================================
+          // COSTO HISTÓRICO PROPORCIONAL
+          // ==================================
+
+          const costoDevuelto = numeroSeguro(
+            (
+              BigInt(
+                movimientoOriginal.costo_total_micro ?? 0
+              ) *
+              BigInt(linea.cantidad)
+            ) /
+              BigInt(detalle.cantidad),
+            'Costo histórico'
+          )
+
+          // ==================================
+          // VALIDAR PRODUCTO
+          // ==================================
+
+          const producto = db().prepare(`
+            SELECT stock_base
+            FROM productos
+            WHERE id = ?
+              AND tipo = 'PRODUCTO'
+          `).get(
+            detalle.producto_id
+          ) as {
+            stock_base: number
+          } | undefined
+
+          if (!producto) {
+            throw new Error(
+              'El producto original ya no está disponible.'
+            )
+          }
+
+          const stockNuevo = numeroSeguro(
+            BigInt(producto.stock_base) +
+              BigInt(cantidadBase),
+            'Stock nuevo'
+          )
+
+          // ==================================
+          // RESTITUIR INVENTARIO
+          // ==================================
+
+          db().prepare(`
+            INSERT INTO movimientos_inventario (
+              producto_id,
+              usuario_id,
+              autorizacion_id,
+              tipo,
+              cantidad_delta,
+              stock_anterior,
+              stock_nuevo,
+              costo_total_micro,
+              venta_detalle_id,
+              referencia_tipo,
+              referencia_id,
+              motivo,
+              fecha
+            )
+            VALUES (
+              ?, ?, ?, 'DEVOLUCION', ?, ?, ?, ?,
+              ?, 'DEVOLUCION', ?, ?, ?
+            )
+          `).run(
+            detalle.producto_id,
+            solicitanteId,
+            autorizacionId,
+            cantidadBase,
+            producto.stock_base,
+            stockNuevo,
+            costoDevuelto,
+            detalle.id,
+            devolucionId,
+            motivo,
+            fecha
+          )
+        }
+
+        // ==================================
+        // REGISTRAR REEMBOLSO
+        // ==================================
+
+        db().prepare(`
+          INSERT INTO reembolsos (
+            devolucion_id,
+            metodo,
+            importe_centavos,
+            fecha
+          )
+          VALUES (?, ?, ?, ?)
+        `).run(
+          devolucionId,
+          metodo,
+          importeTotal,
+          fecha
+        )
+
+        // ==================================
+        // MOVIMIENTO DE CAJA
+        // ==================================
+
+        db().prepare(`
+          INSERT INTO movimientos_caja (
+            sesion_caja_id,
+            usuario_id,
+            tipo,
+            metodo,
+            importe_centavos,
+            referencia_tipo,
+            referencia_id,
+            motivo,
+            fecha
+          )
+          VALUES (
+            ?, ?, 'REEMBOLSO', ?, ?,
+            'DEVOLUCION', ?, ?, ?
+          )
+        `).run(
+          sesionActual,
+          solicitanteId,
+          metodo,
+          importeTotal,
+          devolucionId,
+          motivo,
+          fecha
+        )
+
+        // ==================================
+        // REGISTRAR AUDITORÍA
+        // ==================================
+
+        db().prepare(`
+          INSERT INTO auditoria (
+            usuario_id,
+            autorizacion_id,
+            accion,
+            entidad,
+            entidad_id,
+            datos_anteriores,
+            datos_nuevos,
+            fecha
+          )
+          VALUES (
+            ?, ?, 'REGISTRAR_DEVOLUCION',
+            'devoluciones', ?, NULL, ?, ?
+          )
+        `).run(
+          solicitanteId,
+          autorizacionId,
+          devolucionId,
+          JSON.stringify({
+            ventaId: venta.id,
+            folio: venta.folio,
+            metodo,
+            importeCentavos: importeTotal,
+            autorizadorId: adminId,
+            detalles: preparados.map(
+              item => ({
+                ventaDetalleId:
+                  item.detalle.id,
+                cantidad:
+                  item.entrada.cantidad,
+                reingresaInventario:
+                  item.entrada.reingresaInventario
+              })
+            )
+          }),
+          fecha
+        )
+
+        // ==================================
+        // RESULTADO
+        // ==================================
+
+        return {
+          ok: true as const,
+          devolucionId,
+          folioVenta: venta.folio,
+          metodo,
+          importeCentavos: importeTotal
+        }
       })
   )
 }
 
+// ==========================================
+// CANALES IPC
+// ==========================================
+
 export function registrarIpcDevoluciones(): void {
-  ipcMain.handle('returns:list', (event) => {
-    sesionRequerida(event.sender.id)
-    return listarVentasDevolucion()
-  })
+  ipcMain.handle(
+    'returns:list',
+    event => {
+      sesionRequerida(event.sender.id)
+      return listarVentasDevolucion()
+    }
+  )
 
   ipcMain.handle(
     'returns:create',
     (event, entrada: Solicitud) =>
-      registrarDevolucion(event.sender.id, entrada)
+      registrarDevolucion(
+        event.sender.id,
+        entrada
+      )
   )
 }

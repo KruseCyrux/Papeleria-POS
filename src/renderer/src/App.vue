@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+
 import SetupAdminView from './views/SetupAdminView.vue'
 import LoginView from './views/LoginView.vue'
 import DashboardView from './views/DashboardView.vue'
+
 import type { UsuarioSesion } from './types/session'
+
 import './styles/paletas.scss'
 
 import {
   inicializarPaleta
 } from './composables/usePaleta'
+
+// ==========================================
+// TIPOS DE PANTALLA
+// ==========================================
 
 type Pantalla =
   | 'cargando'
@@ -17,10 +24,21 @@ type Pantalla =
   | 'dashboard'
   | 'error'
 
+// ==========================================
+// ESTADO PRINCIPAL
+// ==========================================
+
 const pantalla = ref<Pantalla>('cargando')
+
 const usuario = ref<UsuarioSesion | null>(null)
+
 const error = ref('')
+
 const cerrandoSesion = ref(false)
+
+// ==========================================
+// VERIFICAR CONFIGURACIÓN Y SESIÓN
+// ==========================================
 
 async function verificarEstado(): Promise<void> {
   pantalla.value = 'cargando'
@@ -30,27 +48,57 @@ async function verificarEstado(): Promise<void> {
     const configuracion =
       await window.posAPI.requiereConfiguracionInicial()
 
-    if (configuracion.requiereConfiguracion) {
+    // IMPORTANTE:
+    // Según el comportamiento observado,
+    // el backend devuelve true cuando
+    // la configuración inicial ya existe.
+    //
+    // true  = Administrador ya registrado
+    // false = Falta crear Administrador
+
+    if (!configuracion) {
       usuario.value = null
       pantalla.value = 'configuracion'
       return
     }
 
-    const sesion = await window.posAPI.obtenerSesion()
+    // ======================================
+    // RECUPERAR SESIÓN
+    // ======================================
+
+    const sesion =
+      await window.posAPI.obtenerSesion()
+
     usuario.value = sesion
-    pantalla.value = sesion ? 'dashboard' : 'login'
+
+    pantalla.value = sesion
+      ? 'dashboard'
+      : 'login'
+
   } catch (err) {
     usuario.value = null
+
     error.value = err instanceof Error
       ? err.message
       : 'No se pudo iniciar el Punto de Venta.'
+
     pantalla.value = 'error'
   }
 }
 
-function actualizarSesion(sesion: UsuarioSesion): void {
+// ==========================================
+// ACTUALIZAR SESIÓN
+// ==========================================
+
+function actualizarSesion(
+  sesion: UsuarioSesion
+): void {
   usuario.value = sesion
 }
+
+// ==========================================
+// CERRAR SESIÓN
+// ==========================================
 
 async function cerrarSesion(): Promise<void> {
   if (cerrandoSesion.value) return
@@ -59,17 +107,26 @@ async function cerrarSesion(): Promise<void> {
 
   try {
     await window.posAPI.cerrarSesion()
+
     usuario.value = null
+
     pantalla.value = 'login'
+
   } catch (err) {
     error.value = err instanceof Error
       ? err.message
       : 'No fue posible cerrar sesión.'
+
     pantalla.value = 'error'
+
   } finally {
     cerrandoSesion.value = false
   }
 }
+
+// ==========================================
+// INICIALIZAR APLICACIÓN
+// ==========================================
 
 onMounted(() => {
   inicializarPaleta()
@@ -78,28 +135,49 @@ onMounted(() => {
 </script>
 
 <template>
+  <!-- =====================================
+       PANTALLA DE CARGA
+  ====================================== -->
+
   <div
     v-if="pantalla === 'cargando'"
     class="full-screen-status"
   >
     <div class="status-card">
-      <span class="loading-symbol" aria-hidden="true" />
+      <span
+        class="loading-symbol"
+        aria-hidden="true"
+      />
+
       <h1>Preparando Papelería POS</h1>
-      <p>Verificando configuración y sesión activa.</p>
+
+      <p>
+        Verificando configuración y sesión activa.
+      </p>
     </div>
   </div>
+
+  <!-- =====================================
+       CONFIGURACIÓN INICIAL
+  ====================================== -->
 
   <SetupAdminView
     v-else-if="pantalla === 'configuracion'"
     @configuracion-completada="verificarEstado"
   />
 
-  
+  <!-- =====================================
+       INICIO DE SESIÓN
+  ====================================== -->
+
   <LoginView
     v-else-if="pantalla === 'login'"
     @iniciar-sesion="verificarEstado"
   />
 
+  <!-- =====================================
+       PANEL PRINCIPAL
+  ====================================== -->
 
   <DashboardView
     v-else-if="pantalla === 'dashboard' && usuario"
@@ -108,11 +186,28 @@ onMounted(() => {
     @sesion-actualizada="actualizarSesion"
   />
 
-  <div v-else class="full-screen-status">
+  <!-- =====================================
+       PANTALLA DE ERROR
+  ====================================== -->
+
+  <div
+    v-else
+    class="full-screen-status"
+  >
     <div class="status-card error-card">
       <h1>Ocurrió un problema</h1>
-      <p>{{ error || 'No pudimos recuperar la sesión.' }}</p>
-      <button type="button" @click="verificarEstado">
+
+      <p>
+        {{
+          error ||
+          'No pudimos recuperar la sesión.'
+        }}
+      </p>
+
+      <button
+        type="button"
+        @click="verificarEstado"
+      >
         Reintentar
       </button>
     </div>
