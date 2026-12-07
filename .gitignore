@@ -36,3 +36,20 @@ backups/
 # Sistema operativo
 .DS_Store
 Thumbs.db
+
+# Instaladores y archivos generados
+dist-installer/
+dist/
+out/
+release/
+
+# Bases de datos locales
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Respaldos
+backups/
