@@ -174,39 +174,48 @@ const posAPI = {
       datos
     ),
 
-    // ==========================================
-    // CLIENTES — VERSIÓN 2.0
-    // ==========================================
+  // ========================================
+  // CLIENTES — VERSIÓN 2.0
+  // ========================================
 
-    listarClientes: (
-      busqueda = '',
-      incluirInactivos = false
-    ) =>
-      ipcRenderer.invoke(
-        'clients:list',
-        busqueda,
-        incluirInactivos
-      ),
+  listarClientes: (
+    busqueda = '',
+    incluirInactivos = false
+  ) =>
+    ipcRenderer.invoke(
+      'clients:list',
+      busqueda,
+      incluirInactivos
+    ),
 
-    obtenerCliente: (clienteId: number) =>
-      ipcRenderer.invoke('clients:get', clienteId),
+  obtenerCliente: (clienteId: number) =>
+    ipcRenderer.invoke(
+      'clients:get',
+      clienteId
+    ),
 
-    guardarCliente: (datos: {
-      id?: number
-      nombre: string
-      telefono: string
-      correo: string
-      direccion: string
-      rfc: string
-      observaciones: string
-    }) =>
-      ipcRenderer.invoke('clients:save', datos),
+  guardarCliente: (datos: {
+    id?: number
+    nombre: string
+    telefono: string
+    correo: string
+    direccion: string
+    rfc: string
+    observaciones: string
+  }) =>
+    ipcRenderer.invoke(
+      'clients:save',
+      datos
+    ),
 
-    cambiarEstadoCliente: (datos: {
-      clienteId: number
-      activo: boolean
-    }) =>
-      ipcRenderer.invoke('clients:set-active', datos),
+  cambiarEstadoCliente: (datos: {
+    clienteId: number
+    activo: boolean
+  }) =>
+    ipcRenderer.invoke(
+      'clients:set-active',
+      datos
+    ),
 
   // ========================================
   // INVENTARIO Y MOVIMIENTOS
@@ -318,6 +327,10 @@ const posAPI = {
   listarPresentacionesVenta: () =>
     ipcRenderer.invoke('sales:catalog'),
 
+  // ========================================
+  // ETAPA 30 — VENTA CON CLIENTE OPCIONAL
+  // ========================================
+
   confirmarVenta: (datos: {
     detalles: Array<{
       presentacionId: number
@@ -328,6 +341,9 @@ const posAPI = {
       | 'TARJETA'
       | 'TRANSFERENCIA'
     recibidoCentavos?: number
+
+    // null o undefined: Público en general
+    clienteId?: number | null
   }) =>
     ipcRenderer.invoke(
       'sales:confirm',
@@ -570,4 +586,3 @@ if (process.contextIsolated) {
     posAPI
   })
 }
-

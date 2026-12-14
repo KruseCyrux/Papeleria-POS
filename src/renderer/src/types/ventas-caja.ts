@@ -1,3 +1,4 @@
+
 export type MetodoPago = 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'
 
 export interface PresentacionVenta {
@@ -21,6 +22,10 @@ export interface ConfirmarVentaInput {
   detalles: LineaVenta[]
   metodo: MetodoPago
   recibidoCentavos?: number
+
+  // Etapa 30 — Cliente asociado a la venta.
+  // null o undefined significa Público en general.
+  clienteId?: number | null
 }
 
 export interface ResultadoVenta {

@@ -13,6 +13,7 @@ interface VentaInput {
   }>
   metodo: MetodoPago
   recibidoCentavos?: number
+  clienteId?: number | null
 }
 
 interface PresentacionFila {
@@ -558,6 +559,50 @@ function registrarMovimientoInventario(
 }
 
 // ==========================================
+// CLIENTE OPCIONAL DE LA VENTA
+// ETAPA 30
+// ==========================================
+
+function validarClienteVenta(
+  clienteId: unknown
+): number | null {
+  if (
+    clienteId === undefined ||
+    clienteId === null
+  ) {
+    return null
+  }
+
+  const id = entero(clienteId, 'Cliente', 1)
+
+  const cliente = db().prepare(`
+    SELECT
+      id,
+      activo
+    FROM clientes
+    WHERE id = ?
+    LIMIT 1
+  `).get(id) as {
+    id: number
+    activo: number
+  } | undefined
+
+  if (!cliente) {
+    throw new Error(
+      'El cliente seleccionado no existe.'
+    )
+  }
+
+  if (cliente.activo !== 1) {
+    throw new Error(
+      'No puedes vender a un cliente inactivo.'
+    )
+  }
+
+  return cliente.id
+}
+
+// ==========================================
 // CONFIRMAR VENTA
 // ==========================================
 
@@ -614,6 +659,12 @@ function confirmarVenta(
   })
 
   return transaccion(() => {
+    // Validar el cliente dentro de la transacción.
+    // null significa Público en general.
+    const clienteId = validarClienteVenta(
+      entrada.clienteId
+    )
+
     const caja = buscarCajaAbierta()
 
     if (!caja) {
@@ -723,9 +774,6 @@ function confirmarVenta(
       }
     }
 
-    // Esta llave cierra correctamente el recorrido
-    // principal y evita el error Unexpected token.
-
     for (
       const [productoId, cantidad]
       of consumos
@@ -760,15 +808,17 @@ function confirmarVenta(
         sesion_caja_id,
         fecha,
         estado,
-        total_centavos
+        total_centavos,
+        cliente_id
       )
-      VALUES (?, ?, ?, ?, 'CONFIRMADA', ?)
+      VALUES (?, ?, ?, ?, 'CONFIRMADA', ?, ?)
     `).run(
       folio,
       usuarioId,
       caja.id,
       fecha,
-      total
+      total,
+      clienteId
     )
 
     const ventaId = Number(
@@ -952,6 +1002,7 @@ function confirmarVenta(
       null,
       {
         folio,
+        clienteId,
         totalCentavos: total,
         metodo: entrada.metodo,
         cambioCentavos: cambio,

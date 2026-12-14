@@ -40,6 +40,7 @@ import type {
 } from '../types/ventas-caja'
 
 import AvisosOperacion from '../components/AvisosOperacion.vue'
+import type { Cliente } from '../types/clientes'
 
 import {
   useAtajosVentas
@@ -98,6 +99,50 @@ const mostrarConfirmacion = ref(false)
 
 const resultadoVenta = ref<ResultadoVenta | null>(null)
 const resultadoCierre = ref<ResultadoCierreCaja | null>(null)
+
+// ==========================================
+// CLIENTES DE LA VENTA — ETAPA 30
+// ==========================================
+
+const clientesVenta = ref<Cliente[]>([])
+const clienteSeleccionadoId = ref<number | null>(null)
+const cargandoClientes = ref(false)
+const errorClientes = ref('')
+
+const clienteSeleccionado = computed(() =>
+  clientesVenta.value.find(
+    (cliente) => cliente.id === clienteSeleccionadoId.value
+  ) ?? null
+)
+
+async function cargarClientesVenta(): Promise<void> {
+  if (cargandoClientes.value || procesando.value || hayModalAbierto.value) return
+
+  cargandoClientes.value = true
+  errorClientes.value = ''
+
+  try {
+    const clientes = await window.posAPI.listarClientes('', false)
+    clientesVenta.value = clientes.filter((cliente) => cliente.activo)
+
+    if (
+      clienteSeleccionadoId.value !== null &&
+      !clientesVenta.value.some(
+        (cliente) => cliente.id === clienteSeleccionadoId.value
+      )
+    ) {
+      clienteSeleccionadoId.value = null
+    }
+  } catch (err) {
+    errorClientes.value = err instanceof Error
+      ? err.message
+      : 'No se pudo cargar el listado de clientes.'
+    // No borramos la selección tras un fallo de conexión.
+  } finally {
+    cargandoClientes.value = false
+  }
+}
+
 
 // ==========================================
 // EXPERIENCIA DE USUARIO Y ATAJOS
@@ -462,7 +507,8 @@ async function confirmarCobro(): Promise<void> {
         presentacionId: linea.presentacion.id,
         cantidad: linea.cantidad
       })),
-      metodo: metodoPago.value
+      metodo: metodoPago.value,
+      clienteId: clienteSeleccionadoId.value
     }
 
     if (metodoPago.value === 'EFECTIVO') {
@@ -482,6 +528,7 @@ async function confirmarCobro(): Promise<void> {
     carrito.value = []
     recibidoPesos.value = ''
     metodoPago.value = 'EFECTIVO'
+    clienteSeleccionadoId.value = null
 
     aviso.value =
       `Venta ${resultado.folio} confirmada.`
@@ -563,6 +610,7 @@ async function cerrarCaja(): Promise<void> {
     efectivoContadoPesos.value = '0.00'
 
     carrito.value = []
+    clienteSeleccionadoId.value = null
 
     aviso.value =
       'Jornada de caja cerrada correctamente.'
@@ -610,7 +658,10 @@ function fechaVisible(valor: string): string {
 // INICIALIZACIÓN
 // ==========================================
 
-onMounted(cargar)
+onMounted(() => {
+  void cargar()
+  void cargarClientesVenta()
+})
 </script>
 
 <template>
@@ -934,6 +985,48 @@ onMounted(cargar)
               para iniciar una venta.
             </p>
           </div>
+        </div>
+
+        <!-- CLIENTE DE LA VENTA -->
+        <div class="cliente-venta">
+          <div class="cliente-venta-cabecera">
+            <div>
+              <h3>Cliente de la venta</h3>
+              <p>Opcional. Si no eliges uno, será público en general.</p>
+            </div>
+            <button
+              type="button"
+              class="cliente-recargar"
+              title="Actualizar clientes"
+              aria-label="Actualizar clientes"
+              :disabled="cargandoClientes || cargando || procesando || hayModalAbierto"
+              @click="cargarClientesVenta"
+            >
+              <RefreshCw :size="16" :class="{ girando: cargandoClientes }" />
+            </button>
+          </div>
+
+          <label for="cliente-venta-select">Cliente</label>
+          <select
+            id="cliente-venta-select"
+            v-model="clienteSeleccionadoId"
+            :disabled="cargandoClientes || cargando || procesando || hayModalAbierto"
+          >
+            <option :value="null">Público en general</option>
+            <option
+              v-for="cliente in clientesVenta"
+              :key="cliente.id"
+              :value="cliente.id"
+            >
+              {{ cliente.nombre }}{{ cliente.rfc ? ` · ${cliente.rfc}` : '' }}
+            </option>
+          </select>
+          <p v-if="errorClientes" class="cliente-venta-error" role="alert">
+            {{ errorClientes }}
+          </p>
+          <p v-else-if="clienteSeleccionado" class="cliente-venta-nota">
+            Cliente seleccionado: <strong>{{ clienteSeleccionado.nombre }}</strong>
+          </p>
         </div>
 
         <!-- COBRO -->
@@ -1343,6 +1436,11 @@ onMounted(cargar)
           Se registrará la venta y se descontarán
           las existencias correspondientes.
         </p>
+
+        <div class="confirmacion-cliente">
+          <span>Cliente</span>
+          <strong>{{ clienteSeleccionado?.nombre ?? 'Público en general' }}</strong>
+        </div>
 
         <div class="confirmacion-total">
           <span>Total</span>
@@ -2267,4 +2365,80 @@ th {
     animation-duration: 0.01ms !important;
   }
 }
+
+// ==========================================
+// CLIENTE DE LA VENTA — ETAPA 30
+// ==========================================
+
+.cliente-venta {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #dce6f1;
+  border-radius: 11px;
+  background: #f8fbff;
+
+  label { margin-bottom: 7px; }
+
+  select {
+    width: 100%;
+    min-height: 43px;
+    padding: 0 11px;
+    border: 1px solid #d7e4f2;
+    border-radius: 9px;
+    color: #20354e;
+    background: white;
+    font: inherit;
+    font-size: 12px;
+
+    &:disabled { opacity: .55; cursor: not-allowed; }
+  }
+}
+
+.cliente-venta-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+
+  h3 { margin: 0 0 5px; font-size: 13px; }
+  p { margin: 0; color: #7c8da3; font-size: 11px; line-height: 1.5; }
+}
+
+.cliente-recargar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 35px;
+  height: 35px;
+  border: 1px solid #dbe6f1;
+  border-radius: 9px;
+  color: #396da5;
+  background: #fff;
+  cursor: pointer;
+
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
+
+.cliente-venta-nota,
+.cliente-venta-error {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.cliente-venta-nota { color: #67849c; }
+.cliente-venta-error { color: #aa4b4b; }
+
+.confirmacion-cliente {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  font-size: 12px;
+
+  span { color: #78899d; }
+  strong { color: #255e98; text-align: right; }
+}
+
 </style>
