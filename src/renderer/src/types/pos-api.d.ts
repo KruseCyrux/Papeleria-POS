@@ -1,4 +1,3 @@
-
 import type { ElectronAPI } from '@electron-toolkit/preload'
 
 import type {
@@ -82,6 +81,7 @@ import type {
   TipoMovimientoManual
 } from './caja-control'
 
+import type { ClientesAPI } from './clientes'
 // ==========================================
 // TIPOS GENERALES
 // ==========================================
@@ -427,6 +427,18 @@ interface PosAPI {
         bytes: number
       }
   >
+
+  // ========================================
+  // CLIENTES — VERSIÓN 2.0
+  // ========================================
+
+  listarClientes: ClientesAPI['listarClientes']
+
+  obtenerCliente: ClientesAPI['obtenerCliente']
+
+  guardarCliente: ClientesAPI['guardarCliente']
+
+  cambiarEstadoCliente: ClientesAPI['cambiarEstadoCliente']
 }
 
 // ==========================================

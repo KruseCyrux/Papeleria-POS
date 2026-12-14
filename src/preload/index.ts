@@ -174,6 +174,40 @@ const posAPI = {
       datos
     ),
 
+    // ==========================================
+    // CLIENTES — VERSIÓN 2.0
+    // ==========================================
+
+    listarClientes: (
+      busqueda = '',
+      incluirInactivos = false
+    ) =>
+      ipcRenderer.invoke(
+        'clients:list',
+        busqueda,
+        incluirInactivos
+      ),
+
+    obtenerCliente: (clienteId: number) =>
+      ipcRenderer.invoke('clients:get', clienteId),
+
+    guardarCliente: (datos: {
+      id?: number
+      nombre: string
+      telefono: string
+      correo: string
+      direccion: string
+      rfc: string
+      observaciones: string
+    }) =>
+      ipcRenderer.invoke('clients:save', datos),
+
+    cambiarEstadoCliente: (datos: {
+      clienteId: number
+      activo: boolean
+    }) =>
+      ipcRenderer.invoke('clients:set-active', datos),
+
   // ========================================
   // INVENTARIO Y MOVIMIENTOS
   // ========================================
@@ -536,3 +570,4 @@ if (process.contextIsolated) {
     posAPI
   })
 }
+
