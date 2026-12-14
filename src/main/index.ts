@@ -93,6 +93,8 @@ import {
   registrarIpcRespaldos
 } from './modules/respaldo/respaldo.service'
 
+import { registrarIpcClientes } from './modules/clientes/clientes.service'
+
 
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
@@ -163,6 +165,9 @@ function registerIpcHandlers(): void {
 
   // Respaldos y restauración de datos
   registrarIpcRespaldos()
+
+  // Clientes
+  registrarIpcClientes()
 }
 
 function createWindow(): void {
