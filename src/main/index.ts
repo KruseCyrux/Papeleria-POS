@@ -1,3 +1,4 @@
+
 import {
   app,
   shell,
@@ -93,8 +94,21 @@ import {
   registrarIpcRespaldos
 } from './modules/respaldo/respaldo.service'
 
-import { registrarIpcClientes } from './modules/clientes/clientes.service'
+import {
+  registrarIpcClientes
+} from './modules/clientes/clientes.service'
 
+// ==========================================
+// ETAPA 31 — FACTURAS SIMPLES
+// ==========================================
+
+import {
+  registrarIpcFacturasSimples
+} from './modules/facturas-simples/facturas-simples.service'
+
+// ==========================================
+// REGISTRAR CANALES IPC
+// ==========================================
 
 function registerIpcHandlers(): void {
   ipcMain.handle('app:get-info', () => ({
@@ -118,57 +132,118 @@ function registerIpcHandlers(): void {
     }
   )
 
-  // Autenticación y perfiles
+  // ========================================
+  // AUTENTICACIÓN Y PERFILES
+  // ========================================
+
   registrarIpcSesiones()
 
-  // Usuarios y permisos
+  // ========================================
+  // USUARIOS Y PERMISOS
+  // ========================================
+
   registrarIpcUsuarios()
 
-  // Productos y servicios
+  // ========================================
+  // PRODUCTOS Y SERVICIOS
+  // ========================================
+
   registrarIpcProductos()
 
-  // Activación y eliminación del catálogo
+  // ========================================
+  // ACTIVACIÓN Y ELIMINACIÓN DEL CATÁLOGO
+  // ========================================
+
   registrarIpcAccionesCatalogo()
 
-  // Inventario y movimientos
+  // ========================================
+  // INVENTARIO Y MOVIMIENTOS
+  // ========================================
+
   registrarIpcInventario()
 
-  // Proveedores y compras
+  // ========================================
+  // PROVEEDORES Y COMPRAS
+  // ========================================
+
   registrarIpcCompras()
 
-  // Ventas, cobros y jornadas de caja
+  // ========================================
+  // VENTAS, COBROS Y JORNADAS DE CAJA
+  // ========================================
+
   registrarIpcVentasCaja()
 
-  // Control de caja y cierres
+  // ========================================
+  // CONTROL DE CAJA Y CIERRES
+  // ========================================
+
   registrarIpcControlCaja()
 
-  // Recuperación de contraseña
+  // ========================================
+  // RECUPERACIÓN DE CONTRASEÑA
+  // ========================================
+
   registrarIpcRecuperacionPassword()
 
-  // Cancelaciones de ventas
+  // ========================================
+  // CANCELACIONES DE VENTAS
+  // ========================================
+
   registrarIpcCancelaciones()
 
-  // Devoluciones de productos
+  // ========================================
+  // DEVOLUCIONES DE PRODUCTOS
+  // ========================================
+
   registrarIpcDevoluciones()
 
-  // Reportes financieros
+  // ========================================
+  // REPORTES FINANCIEROS
+  // ========================================
+
   registrarIpcReportesFinancieros()
 
-  // Tickets de venta
+  // ========================================
+  // TICKETS DE VENTA
+  // ========================================
+
   registrarIpcTickets()
 
-  // Reportes operativos
+  // ========================================
+  // REPORTES OPERATIVOS
+  // ========================================
+
   registrarIpcReportesOperativos()
 
-  // Auditoría
+  // ========================================
+  // AUDITORÍA
+  // ========================================
+
   registrarIpcAuditoria()
 
-  // Respaldos y restauración de datos
+  // ========================================
+  // RESPALDOS Y RESTAURACIÓN DE DATOS
+  // ========================================
+
   registrarIpcRespaldos()
 
-  // Clientes
+  // ========================================
+  // CLIENTES — VERSIÓN 2.0
+  // ========================================
+
   registrarIpcClientes()
+
+  // ========================================
+  // FACTURAS SIMPLES — ETAPA 31
+  // ========================================
+
+  registrarIpcFacturasSimples()
 }
+
+// ==========================================
+// CREAR VENTANA PRINCIPAL
+// ==========================================
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -204,6 +279,10 @@ function createWindow(): void {
     // }
   })
 
+  // ========================================
+  // CONTROL DE VENTANAS EXTERNAS
+  // ========================================
+
   mainWindow.webContents.setWindowOpenHandler(
     (details) => {
       try {
@@ -223,13 +302,27 @@ function createWindow(): void {
     }
   )
 
+  // ========================================
+  // LIMPIEZA DE SEGURIDAD AL CERRAR VENTANA
+  // ========================================
+
   const webContentsId = mainWindow.webContents.id
 
   mainWindow.webContents.once('destroyed', () => {
     limpiarSesion(webContentsId)
-    limpiarIntentosAccionesCatalogo(webContentsId)
-    limpiarSeguridadInventario(webContentsId)
+
+    limpiarIntentosAccionesCatalogo(
+      webContentsId
+    )
+
+    limpiarSeguridadInventario(
+      webContentsId
+    )
   })
+
+  // ========================================
+  // CARGAR INTERFAZ
+  // ========================================
 
   if (
     is.dev &&
@@ -245,40 +338,63 @@ function createWindow(): void {
   }
 }
 
+// ==========================================
+// INICIALIZAR APLICACIÓN
+// ==========================================
+
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.papeleria.pos')
 
   try {
     initializeDatabase()
-    console.log('[SQLite] Base de datos inicializada.')
+
+    console.log(
+      '[SQLite] Base de datos inicializada.'
+    )
   } catch (error) {
     console.error(
       '[SQLite] Error al inicializar:',
       error
     )
+
     app.quit()
     return
   }
 
   registerIpcHandlers()
+
   createWindow()
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (
+      BrowserWindow.getAllWindows().length === 0
+    ) {
       createWindow()
     }
   })
 })
 
+// ==========================================
+// ATAJOS DE VENTANA
+// ==========================================
+
 app.on('browser-window-created', (_, window) => {
   optimizer.watchWindowShortcuts(window)
 })
+
+// ==========================================
+// CIERRE DE VENTANAS
+// ==========================================
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
+
+// ==========================================
+// CERRAR BASE DE DATOS
+// ==========================================
 
 app.on('before-quit', () => {
   try {

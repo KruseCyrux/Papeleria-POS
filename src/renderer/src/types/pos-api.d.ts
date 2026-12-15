@@ -1,3 +1,4 @@
+
 import type { ElectronAPI } from '@electron-toolkit/preload'
 
 import type {
@@ -81,7 +82,22 @@ import type {
   TipoMovimientoManual
 } from './caja-control'
 
-import type { ClientesAPI } from './clientes'
+// ==========================================
+// VERSIÓN 2.0 — CLIENTES
+// ==========================================
+
+import type {
+  ClientesAPI
+} from './clientes'
+
+// ==========================================
+// ETAPA 31 — FACTURAS SIMPLES
+// ==========================================
+
+import type {
+  FacturasSimplesAPI
+} from './facturas-simples'
+
 // ==========================================
 // TIPOS GENERALES
 // ==========================================
@@ -322,7 +338,7 @@ interface PosAPI {
 
   // ========================================
   // CONTROL FINANCIERO DE CAJA
-  // ETAPA 26 — MÉTODOS AGREGADOS
+  // ETAPA 26
   // ========================================
 
   reporteControlCaja(
@@ -439,6 +455,25 @@ interface PosAPI {
   guardarCliente: ClientesAPI['guardarCliente']
 
   cambiarEstadoCliente: ClientesAPI['cambiarEstadoCliente']
+
+  // ========================================
+  // FACTURAS SIMPLES — ETAPA 31
+  // ========================================
+
+  listarVentasFacturables:
+    FacturasSimplesAPI['listarVentasFacturables']
+
+  listarFacturasSimples:
+    FacturasSimplesAPI['listarFacturasSimples']
+
+  obtenerFacturaSimple:
+    FacturasSimplesAPI['obtenerFacturaSimple']
+
+  emitirFacturaSimple:
+    FacturasSimplesAPI['emitirFacturaSimple']
+
+  anularFacturaSimple:
+    FacturasSimplesAPI['anularFacturaSimple']
 }
 
 // ==========================================

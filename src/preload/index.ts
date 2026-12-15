@@ -498,6 +498,51 @@ const posAPI = {
     ),
 
   // ========================================
+  // FACTURAS SIMPLES — ETAPA 31
+  // ========================================
+
+  listarVentasFacturables: () =>
+    ipcRenderer.invoke(
+      'simple-invoices:available-sales'
+    ),
+
+  listarFacturasSimples: () =>
+    ipcRenderer.invoke(
+      'simple-invoices:list'
+    ),
+
+  obtenerFacturaSimple: (
+    facturaId: number
+  ) =>
+    ipcRenderer.invoke(
+      'simple-invoices:get',
+      facturaId
+    ),
+
+  emitirFacturaSimple: (datos: {
+    ventaId: number
+    emisor: {
+      nombre: string
+      rfc: string
+      direccion: string
+      telefono: string
+    }
+  }) =>
+    ipcRenderer.invoke(
+      'simple-invoices:issue',
+      datos
+    ),
+
+  anularFacturaSimple: (datos: {
+    facturaId: number
+    motivo: string
+  }) =>
+    ipcRenderer.invoke(
+      'simple-invoices:void',
+      datos
+    ),
+
+  // ========================================
   // REPORTES OPERATIVOS
   // ========================================
 
