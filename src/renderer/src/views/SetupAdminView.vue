@@ -1,13 +1,32 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 
+import {
+  ArrowLeft,
+  ArrowRight,
+  ShieldCheck,
+  UserRoundPlus,
+  RefreshCw,
+  CircleCheck,
+  CircleAlert
+} from 'lucide-vue-next'
+
 // ==========================================
 // EVENTOS
 // ==========================================
 
 const emit = defineEmits<{
   'configuracion-completada': []
+  'volver-login': []
 }>()
+
+// ==========================================
+// TIPOS
+// ==========================================
+
+interface EstadoConfiguracion {
+  requiereConfiguracion: boolean
+}
 
 // ==========================================
 // DATOS DEL FORMULARIO
@@ -26,6 +45,10 @@ const confirmarPassword = ref('')
 const cargando = ref(false)
 const verificando = ref(true)
 const completado = ref(false)
+
+const requiereConfiguracion = ref(false)
+const errorVerificacion = ref(false)
+
 const error = ref('')
 const mensaje = ref('')
 
@@ -33,83 +56,281 @@ const mensaje = ref('')
 // VERIFICAR CONFIGURACIÓN INICIAL
 // ==========================================
 
-onMounted(async () => {
+async function verificarConfiguracion(): Promise<void> {
+  verificando.value = true
+  errorVerificacion.value = false
+  requiereConfiguracion.value = false
+  completado.value = false
+
+  error.value = ''
+  mensaje.value = ''
+
   try {
-    const estado =
+    const estado: EstadoConfiguracion =
       await window.posAPI.requiereConfiguracionInicial()
 
-    if (!estado) {
-      completado.value = true
-      mensaje.value =
-        'La configuración inicial ya fue realizada.'
+    // El backend devuelve un objeto:
+    //
+    // { requiereConfiguracion: true }
+    // No existen usuarios registrados.
+    //
+    // { requiereConfiguracion: false }
+    // Ya existen usuarios registrados.
+
+    if (
+      !estado ||
+      typeof estado.requiereConfiguracion !== 'boolean'
+    ) {
+      throw new Error(
+        'El estado de configuración recibido no es válido.'
+      )
     }
+
+    requiereConfiguracion.value =
+      estado.requiereConfiguracion
+
+    if (!requiereConfiguracion.value) {
+      completado.value = true
+
+      mensaje.value =
+        'El sistema ya cuenta con usuarios registrados. ' +
+        'Puedes regresar al inicio de sesión y acceder ' +
+        'con tus credenciales.'
+    }
+
   } catch (err) {
-    console.error('Error al verificar configuración:', err)
+    console.error(
+      'Error al verificar configuración:',
+      err
+    )
+
+    errorVerificacion.value = true
 
     error.value =
-      'No se pudo consultar la configuración inicial.'
+      'No se pudo consultar la configuración inicial. ' +
+      'Intenta nuevamente.'
+
   } finally {
     verificando.value = false
   }
-})
+}
+
+// ==========================================
+// LIMPIAR DATOS SENSIBLES
+// ==========================================
+
+function limpiarPasswords(): void {
+  password.value = ''
+  confirmarPassword.value = ''
+}
 
 // ==========================================
 // REGISTRAR PRIMER ADMINISTRADOR
 // ==========================================
 
 async function registrarAdministrador(): Promise<void> {
-  if (cargando.value || completado.value || verificando.value) {
+  if (
+    cargando.value ||
+    completado.value ||
+    verificando.value ||
+    errorVerificacion.value ||
+    !requiereConfiguracion.value
+  ) {
     return
   }
 
   error.value = ''
+  mensaje.value = ''
 
-  // Validar coincidencia de contraseñas
-  if (password.value !== confirmarPassword.value) {
-    error.value = 'Las contraseñas no coinciden.'
+  // ========================================
+  // VALIDAR NOMBRE
+  // ========================================
+
+  const nombreLimpio = nombre.value.trim()
+
+  if (
+    nombreLimpio.length < 3 ||
+    nombreLimpio.length > 120
+  ) {
+    error.value =
+      'El nombre debe tener entre 3 y 120 caracteres.'
+
     return
   }
 
-  // Validar longitud mínima
+  // ========================================
+  // VALIDAR CORREO
+  // ========================================
+
+  const correoLimpio =
+    correo.value.trim().toLowerCase()
+
+  if (
+    correoLimpio.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+      correoLimpio
+    )
+  ) {
+    error.value =
+      'Introduce un correo electrónico válido.'
+
+    return
+  }
+
+  // ========================================
+  // VALIDAR NOMBRE DE USUARIO
+  // ========================================
+
+  const usernameLimpio =
+    username.value.trim()
+
+  if (
+    !/^[a-zA-Z0-9._-]{4,30}$/.test(
+      usernameLimpio
+    )
+  ) {
+    error.value =
+      'El nombre de usuario debe tener entre 4 y 30 ' +
+      'caracteres y utilizar únicamente letras, números, ' +
+      'puntos, guiones o guiones bajos.'
+
+    return
+  }
+
+  // ========================================
+  // VALIDAR CONTRASEÑAS
+  // ========================================
+
   if (password.value.length < 6) {
     error.value =
       'La contraseña debe tener al menos 6 caracteres.'
+
+    return
+  }
+
+  if (
+    new TextEncoder().encode(password.value).length > 1024
+  ) {
+    error.value =
+      'La contraseña supera la longitud máxima permitida.'
+
+    return
+  }
+
+  if (password.value !== confirmarPassword.value) {
+    error.value =
+      'Las contraseñas no coinciden.'
+
     return
   }
 
   cargando.value = true
 
   try {
+    // ======================================
+    // REVALIDAR CONFIGURACIÓN
+    // ======================================
+
+    const estado: EstadoConfiguracion =
+      await window.posAPI.requiereConfiguracionInicial()
+
+    if (
+      !estado ||
+      typeof estado.requiereConfiguracion !== 'boolean'
+    ) {
+      throw new Error(
+        'No se pudo verificar el estado de configuración.'
+      )
+    }
+
+    if (!estado.requiereConfiguracion) {
+      requiereConfiguracion.value = false
+      completado.value = true
+
+      mensaje.value =
+        'La configuración inicial ya fue realizada. ' +
+        'No es posible crear otro administrador inicial.'
+
+      limpiarPasswords()
+
+      return
+    }
+
+    // ======================================
+    // CREAR ADMINISTRADOR
+    // ======================================
+
     const resultado =
       await window.posAPI.crearPrimerAdministrador({
-        nombre: nombre.value,
-        correo: correo.value,
-        username: username.value,
+        nombre: nombreLimpio,
+        correo: correoLimpio,
+        username: usernameLimpio,
         password: password.value
       })
 
-    // Limpiar campos sensibles
-    password.value = ''
-    confirmarPassword.value = ''
+    // ======================================
+    // LIMPIAR DATOS SENSIBLES
+    // ======================================
 
+    limpiarPasswords()
+
+    requiereConfiguracion.value = false
     completado.value = true
 
     mensaje.value =
       `Administrador "${resultado.username}" creado correctamente.`
 
-    // Notificar a App.vue para mostrar el login
+    // App.vue verificará nuevamente el estado
+    // y mostrará el inicio de sesión.
+
     emit('configuracion-completada')
+
   } catch (err) {
-    console.error('Error al registrar administrador:', err)
+    console.error(
+      'Error al registrar administrador:',
+      err
+    )
 
     error.value =
       err instanceof Error
         ? err.message
         : 'No se pudo registrar el administrador.'
+
+    limpiarPasswords()
+
   } finally {
     cargando.value = false
   }
 }
+
+// ==========================================
+// REGRESAR AL INICIO DE SESIÓN
+// ==========================================
+
+function volverLogin(): void {
+  if (cargando.value || verificando.value) {
+    return
+  }
+
+  limpiarPasswords()
+
+  nombre.value = ''
+  correo.value = ''
+  username.value = ''
+
+  error.value = ''
+  mensaje.value = ''
+
+  emit('volver-login')
+}
+
+// ==========================================
+// INICIALIZACIÓN
+// ==========================================
+
+onMounted(() => {
+  void verificarConfiguracion()
+})
 </script>
 
 <template>
@@ -117,6 +338,7 @@ async function registrarAdministrador(): Promise<void> {
     <!-- =====================================
          PANEL IZQUIERDO
     ====================================== -->
+
     <aside class="welcome-panel">
       <div class="brand">
         <div class="brand-icon">P</div>
@@ -128,7 +350,9 @@ async function registrarAdministrador(): Promise<void> {
       </div>
 
       <div class="welcome-content">
-        <span class="eyebrow">CONFIGURACIÓN INICIAL</span>
+        <span class="eyebrow">
+          CONFIGURACIÓN INICIAL
+        </span>
 
         <h1>
           Todo listo para
@@ -160,18 +384,52 @@ async function registrarAdministrador(): Promise<void> {
 
       <div class="welcome-footer">
         <span>Gestión sencilla. Control completo.</span>
-        <span>v1.0</span>
+        <span>v2.0</span>
       </div>
     </aside>
 
     <!-- =====================================
          PANEL DERECHO
     ====================================== -->
+
     <section class="form-panel">
       <div class="form-wrapper">
+
+        <!-- =================================
+             REGRESAR AL LOGIN
+        ================================== -->
+
+        <div class="navigation-header">
+          <button
+            type="button"
+            class="back-button"
+            :disabled="cargando || verificando"
+            @click="volverLogin"
+          >
+            <ArrowLeft
+              :size="17"
+              :stroke-width="2"
+            />
+
+            <span>
+              Volver al inicio de sesión
+            </span>
+          </button>
+        </div>
+
+        <!-- =================================
+             ENCABEZADO
+        ================================== -->
+
         <header class="form-header">
           <div class="step-label">
-            <span class="step-number">01</span>
+            <span class="step-number">
+              <UserRoundPlus
+                :size="17"
+                :stroke-width="1.8"
+              />
+            </span>
+
             CONFIGURACIÓN DEL SISTEMA
           </div>
 
@@ -183,47 +441,120 @@ async function registrarAdministrador(): Promise<void> {
           </p>
         </header>
 
-        <!-- Verificando -->
+        <!-- =================================
+             VERIFICANDO CONFIGURACIÓN
+        ================================== -->
+
         <div
           v-if="verificando"
-          class="status-message"
+          class="status-message checking"
           role="status"
         >
-          Verificando configuración inicial...
+          <span
+            class="loading-spinner"
+            aria-hidden="true"
+          />
+
+          <div>
+            <strong>
+              Verificando configuración inicial
+            </strong>
+
+            <p>
+              Comprobando si existen usuarios registrados
+              en la base de datos.
+            </p>
+          </div>
         </div>
 
-        <!-- Configuración completada -->
+        <!-- =================================
+             CONFIGURACIÓN COMPLETADA
+        ================================== -->
+
         <div
           v-else-if="completado"
           class="status-message success"
           role="status"
         >
-          <h3>Configuración completada</h3>
-          <p>{{ mensaje }}</p>
+          <div class="status-icon">
+            <CircleCheck
+              :size="24"
+              :stroke-width="1.8"
+            />
+          </div>
+
+          <div class="status-content">
+            <h3>Configuración completada</h3>
+
+            <p>{{ mensaje }}</p>
+
+            <button
+              type="button"
+              class="status-action"
+              @click="volverLogin"
+            >
+              Ir al inicio de sesión
+
+              <ArrowRight :size="16" />
+            </button>
+          </div>
         </div>
 
-        <!-- Error al comprobar configuración -->
+        <!-- =================================
+             ERROR DE VERIFICACIÓN
+        ================================== -->
+
         <div
-          v-else-if="error.includes('consultar la configuración')"
+          v-else-if="errorVerificacion"
           class="status-message error"
           role="alert"
         >
-          {{ error }}
+          <div class="status-icon">
+            <CircleAlert
+              :size="24"
+              :stroke-width="1.8"
+            />
+          </div>
+
+          <div class="status-content">
+            <h3>
+              No fue posible verificar la configuración
+            </h3>
+
+            <p>{{ error }}</p>
+
+            <button
+              type="button"
+              class="status-action retry-action"
+              @click="verificarConfiguracion"
+            >
+              <RefreshCw :size="15" />
+
+              Reintentar
+            </button>
+          </div>
         </div>
 
-        <!-- Formulario -->
+        <!-- =================================
+             FORMULARIO
+        ================================== -->
+
         <form
-          v-else
+          v-else-if="requiereConfiguracion"
           class="admin-form"
           @submit.prevent="registrarAdministrador"
         >
+          <!-- INFORMACIÓN PERSONAL -->
+
           <div class="form-section-title">
             Información personal
           </div>
 
           <div class="form-grid">
             <div class="field">
-              <label for="nombre">Nombre completo</label>
+              <label for="nombre">
+                Nombre completo
+              </label>
 
               <input
                 id="nombre"
@@ -233,12 +564,15 @@ async function registrarAdministrador(): Promise<void> {
                 placeholder="Nombre del administrador"
                 minlength="3"
                 maxlength="120"
+                :disabled="cargando"
                 required
               />
             </div>
 
             <div class="field">
-              <label for="correo">Correo electrónico</label>
+              <label for="correo">
+                Correo electrónico
+              </label>
 
               <input
                 id="correo"
@@ -247,17 +581,22 @@ async function registrarAdministrador(): Promise<void> {
                 autocomplete="email"
                 placeholder="correo@ejemplo.com"
                 maxlength="254"
+                :disabled="cargando"
                 required
               />
             </div>
           </div>
+
+          <!-- CREDENCIALES -->
 
           <div class="form-section-title">
             Credenciales de acceso
           </div>
 
           <div class="field">
-            <label for="username">Nombre de usuario</label>
+            <label for="username">
+              Nombre de usuario
+            </label>
 
             <input
               id="username"
@@ -267,8 +606,9 @@ async function registrarAdministrador(): Promise<void> {
               placeholder="Ej. administrador"
               minlength="4"
               maxlength="30"
-              pattern="[a-zA-Z0-9._-]+"
+              pattern="[a-zA-Z0-9._\-]+"
               title="Solo letras, números, puntos, guiones y guiones bajos"
+              :disabled="cargando"
               required
             />
 
@@ -279,7 +619,9 @@ async function registrarAdministrador(): Promise<void> {
 
           <div class="form-grid">
             <div class="field">
-              <label for="password">Contraseña</label>
+              <label for="password">
+                Contraseña
+              </label>
 
               <input
                 id="password"
@@ -288,12 +630,16 @@ async function registrarAdministrador(): Promise<void> {
                 autocomplete="new-password"
                 placeholder="Mínimo 6 caracteres"
                 minlength="6"
+                maxlength="1024"
+                :disabled="cargando"
                 required
               />
             </div>
 
             <div class="field">
-              <label for="confirmar">Confirmar contraseña</label>
+              <label for="confirmar">
+                Confirmar contraseña
+              </label>
 
               <input
                 id="confirmar"
@@ -302,19 +648,54 @@ async function registrarAdministrador(): Promise<void> {
                 autocomplete="new-password"
                 placeholder="Repetir contraseña"
                 minlength="6"
+                maxlength="1024"
+                :disabled="cargando"
                 required
               />
             </div>
           </div>
 
-          <!-- Errores -->
+          <!-- INFORMACIÓN DE SEGURIDAD -->
+
+          <div class="security-notice">
+            <div class="security-icon">
+              <ShieldCheck
+                :size="21"
+                :stroke-width="1.8"
+              />
+            </div>
+
+            <div>
+              <strong>
+                Configuración segura
+              </strong>
+
+              <p>
+                La creación del administrador inicial
+                únicamente está disponible cuando no
+                existen usuarios registrados.
+                Esta operación no elimina ni modifica
+                los datos existentes.
+              </p>
+            </div>
+          </div>
+
+          <!-- ERRORES -->
+
           <div
             v-if="error"
             class="status-message error"
             role="alert"
           >
-            {{ error }}
+            <CircleAlert
+              :size="19"
+              :stroke-width="1.8"
+            />
+
+            <span>{{ error }}</span>
           </div>
+
+          <!-- ACCIONES -->
 
           <div class="form-actions">
             <p>
@@ -324,27 +705,46 @@ async function registrarAdministrador(): Promise<void> {
 
             <button
               type="submit"
+              class="create-button"
               :disabled="cargando"
+              :aria-busy="cargando"
             >
-              {{
-                cargando
-                  ? 'Creando administrador...'
-                  : 'Crear administrador →'
-              }}
+              <span>
+                {{
+                  cargando
+                    ? 'Creando administrador...'
+                    : 'Crear administrador'
+                }}
+              </span>
+
+              <span
+                v-if="cargando"
+                class="button-spinner"
+                aria-hidden="true"
+              />
+
+              <ArrowRight
+                v-else
+                :size="17"
+                :stroke-width="2"
+              />
             </button>
           </div>
         </form>
       </div>
 
       <footer class="form-footer">
-        Punto de Venta · Configuración inicial
+        <ShieldCheck :size="14" />
+
+        <span>
+          Papelería POS · Configuración inicial · v2.0
+        </span>
       </footer>
     </section>
   </main>
 </template>
 
 <style scoped lang="scss">
-
 .setup-page {
   --primary: #234c86;
   --primary-dark: #142d50;
@@ -354,7 +754,9 @@ async function registrarAdministrador(): Promise<void> {
   --muted: #718095;
 
   display: grid;
-  grid-template-columns: minmax(380px, 42%) minmax(0, 1fr);
+  grid-template-columns:
+    minmax(380px, 42%)
+    minmax(0, 1fr);
 
   width: 100%;
   height: 100vh;
@@ -373,6 +775,11 @@ async function registrarAdministrador(): Promise<void> {
   *::before,
   *::after {
     box-sizing: border-box;
+  }
+
+  button,
+  input {
+    font-family: inherit;
   }
 }
 
@@ -465,6 +872,7 @@ async function registrarAdministrador(): Promise<void> {
   position: relative;
   z-index: 1;
   max-width: 430px;
+  padding: 35px 0;
 
   .eyebrow {
     color: #9ac3ff;
@@ -529,7 +937,6 @@ async function registrarAdministrador(): Promise<void> {
 // PANEL DERECHO
 // ==========================================
 
-
 .form-panel {
   display: flex;
   flex-direction: column;
@@ -539,7 +946,7 @@ async function registrarAdministrador(): Promise<void> {
   min-width: 0;
   min-height: 100%;
 
-  padding: 48px clamp(28px, 5vw, 80px) 24px;
+  padding: 35px clamp(28px, 5vw, 80px) 24px;
 }
 
 .form-wrapper {
@@ -548,8 +955,72 @@ async function registrarAdministrador(): Promise<void> {
   margin: auto;
 }
 
+// ==========================================
+// NAVEGACIÓN
+// ==========================================
+
+.navigation-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 26px;
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+
+  min-height: 36px;
+  padding: 8px 12px;
+
+  border: 1px solid #dce6f2;
+  border-radius: 8px;
+
+  background: #fff;
+  color: #45678f;
+
+  font-size: 11px;
+  font-weight: 650;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+
+  svg {
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: #b8cee8;
+    background: #edf4fc;
+    color: var(--primary);
+
+    svg {
+      transform: translateX(-3px);
+    }
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(76, 128, 193, 0.25);
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+// ==========================================
+// ENCABEZADO
+// ==========================================
+
 .form-header {
-  margin-bottom: 32px;
+  margin-bottom: 28px;
 
   .step-label {
     display: flex;
@@ -564,14 +1035,14 @@ async function registrarAdministrador(): Promise<void> {
   .step-number {
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
     border-radius: 9px;
     background: var(--primary-light);
   }
 
   h2 {
-    margin: 22px 0 10px;
+    margin: 18px 0 10px;
     color: var(--text);
     font-size: clamp(25px, 2.5vw, 34px);
     line-height: 1.2;
@@ -593,7 +1064,7 @@ async function registrarAdministrador(): Promise<void> {
 
 .admin-form {
   display: grid;
-  gap: 23px;
+  gap: 20px;
 }
 
 .form-section-title {
@@ -606,7 +1077,9 @@ async function registrarAdministrador(): Promise<void> {
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+
   gap: 20px;
 }
 
@@ -626,13 +1099,17 @@ async function registrarAdministrador(): Promise<void> {
     width: 100%;
     height: 46px;
     padding: 0 14px;
+
     border: 1px solid #dce3ed;
     border-radius: 9px;
     outline: none;
+
     background: #fff;
     color: var(--text);
+
     font: inherit;
     font-size: 13px;
+
     transition:
       border-color 0.2s ease,
       box-shadow 0.2s ease;
@@ -645,12 +1122,92 @@ async function registrarAdministrador(): Promise<void> {
       border-color: #4c80c1;
       box-shadow: 0 0 0 3px rgba(76, 128, 193, 0.12);
     }
+
+    &:disabled {
+      background: #f0f3f7;
+      opacity: 0.75;
+      cursor: not-allowed;
+    }
   }
 
   small {
     color: #8895a7;
     font-size: 11px;
   }
+}
+
+// ==========================================
+// AVISO DE SEGURIDAD
+// ==========================================
+
+.security-notice {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  padding: 14px 16px;
+
+  overflow: hidden;
+  isolation: isolate;
+
+  border: 1px solid #dce7f5;
+  border-radius: 11px;
+
+  background: linear-gradient(
+    135deg,
+    #f4f8fd,
+    #edf4fc
+  );
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+
+    top: -60px;
+    right: -60px;
+
+    width: 150px;
+    height: 150px;
+
+    border-radius: 50%;
+
+    background: rgba(76, 128, 193, 0.07);
+    filter: blur(25px);
+
+    pointer-events: none;
+  }
+
+  strong {
+    display: block;
+    margin-bottom: 5px;
+    color: #345b89;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0;
+    color: #7187a1;
+    font-size: 11px;
+    line-height: 1.7;
+  }
+}
+
+.security-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+
+  width: 39px;
+  height: 39px;
+
+  border: 1px solid #d3e2f5;
+  border-radius: 10px;
+
+  background: #e4eefb;
+  color: #4279b5;
 }
 
 // ==========================================
@@ -661,78 +1218,292 @@ async function registrarAdministrador(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: space-between;
+
   gap: 20px;
-  margin-top: 8px;
+  margin-top: 4px;
 
   p {
     max-width: 250px;
+    margin: 0;
     color: var(--muted);
     font-size: 11px;
     line-height: 1.6;
   }
+}
 
-  button {
+.create-button {
+  position: relative;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  gap: 12px;
+
+  min-height: 46px;
+  padding: 0 22px;
+
+  overflow: hidden;
+  isolation: isolate;
+
+  border: none;
+  border-radius: 9px;
+
+  background: linear-gradient(
+    135deg,
+    #3269a8,
+    #234c86
+  );
+
+  color: #fff;
+
+  font-size: 13px;
+  font-weight: 650;
+
+  cursor: pointer;
+
+  box-shadow:
+    0 6px 16px rgba(35, 76, 134, 0.16);
+
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+
+    background: linear-gradient(
+      110deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.13) 50%,
+      transparent 80%
+    );
+
+    transform: translateX(-100%);
+    transition: transform 0.65s ease;
+
+    pointer-events: none;
+  }
+
+  svg {
     flex-shrink: 0;
-    min-height: 46px;
-    padding: 0 22px;
-    border: none;
-    border-radius: 9px;
-    background: var(--primary);
-    color: #fff;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      background 0.2s ease,
-      transform 0.2s ease;
+    transition: transform 0.2s ease;
+  }
 
-    &:hover:not(:disabled) {
-      background: #173b6b;
-      transform: translateY(-1px);
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+
+    box-shadow:
+      0 9px 20px rgba(35, 76, 134, 0.23);
+
+    &::before {
+      transform: translateX(100%);
     }
 
-    &:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
+    svg {
+      transform: translateX(3px);
     }
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(76, 128, 193, 0.3);
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 }
 
 // ==========================================
-// MENSAJES
+// INDICADORES DE CARGA
+// ==========================================
+
+.loading-spinner,
+.button-spinner {
+  display: inline-block;
+  flex-shrink: 0;
+
+  width: 22px;
+  height: 22px;
+
+  border: 2px solid #cadcf2;
+  border-top-color: #346ba7;
+  border-radius: 50%;
+
+  animation: spin 0.8s linear infinite;
+}
+
+.button-spinner {
+  width: 16px;
+  height: 16px;
+
+  border-color: rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// ==========================================
+// MENSAJES DE ESTADO
 // ==========================================
 
 .status-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
   padding: 18px 20px;
+
+  border: 1px solid #dce6f2;
   border-radius: 11px;
+
   background: #eaf0f8;
   color: #345273;
+
   font-size: 13px;
+  line-height: 1.7;
+
+  overflow-wrap: anywhere;
+
+  > svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  &.checking {
+    align-items: center;
+
+    strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    p {
+      color: #6e85a0;
+      font-size: 12px;
+    }
+  }
 
   &.error {
+    border-color: #f0d1d1;
     background: #fff0f0;
     color: #a42727;
   }
 
   &.success {
+    border-color: #cce8d7;
     background: #e8f7ee;
     color: #16683b;
   }
 
   h3 {
     margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 700;
   }
 
   p {
     margin: 0;
+    font-size: 12px;
+    line-height: 1.7;
   }
 }
 
+.status-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+
+  width: 42px;
+  height: 42px;
+
+  border: 1px solid currentColor;
+  border-radius: 10px;
+
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.status-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.status-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+
+  min-height: 36px;
+
+  margin-top: 16px;
+  padding: 8px 13px;
+
+  border: 1px solid #b9dac6;
+  border-radius: 8px;
+
+  background: #fff;
+  color: #16683b;
+
+  font-size: 11px;
+  font-weight: 650;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+
+  &:hover {
+    background: #f0faf4;
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  &.retry-action {
+    border-color: #e8bdbd;
+    color: #a42727;
+
+    &:hover {
+      background: #fff6f6;
+    }
+  }
+}
+
+// ==========================================
+// PIE DE PÁGINA
+// ==========================================
+
 .form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+
   margin-top: 25px;
+
   color: #9aa6b7;
   font-size: 11px;
   text-align: right;
+
+  svg {
+    flex-shrink: 0;
+    color: #7f9bbd;
+  }
 }
 
 // ==========================================
@@ -745,11 +1516,42 @@ async function registrarAdministrador(): Promise<void> {
   }
 
   .form-panel {
-    padding: 36px 28px 20px;
+    padding: 28px 28px 20px;
   }
 
   .form-grid {
     gap: 12px;
+  }
+
+  .navigation-header {
+    margin-bottom: 20px;
+  }
+
+  .admin-form {
+    gap: 17px;
+  }
+}
+
+@media (max-height: 800px) {
+  .form-panel {
+    padding-top: 24px;
+    padding-bottom: 18px;
+  }
+
+  .navigation-header {
+    margin-bottom: 18px;
+  }
+
+  .form-header {
+    margin-bottom: 22px;
+  }
+
+  .admin-form {
+    gap: 17px;
+  }
+
+  .form-footer {
+    margin-top: 18px;
   }
 }
 
@@ -763,9 +1565,13 @@ async function registrarAdministrador(): Promise<void> {
     gap: 24px;
   }
 
-  .welcome-content h1 {
-    margin: 12px 0;
-    font-size: 32px;
+  .welcome-content {
+    padding: 0;
+
+    h1 {
+      margin: 12px 0;
+      font-size: 32px;
+    }
   }
 
   .feature-list,
@@ -774,7 +1580,41 @@ async function registrarAdministrador(): Promise<void> {
   }
 
   .form-panel {
-    padding: 36px 24px;
+    padding: 30px 24px;
+  }
+}
+
+@media (max-width: 540px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 17px;
+  }
+
+  .form-actions {
+    flex-direction: column;
+    align-items: stretch;
+
+    p {
+      max-width: none;
+    }
+  }
+
+  .create-button {
+    width: 100%;
+  }
+
+  .form-footer {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-page *,
+  .setup-page *::before,
+  .setup-page *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 </style>

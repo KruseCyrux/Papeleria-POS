@@ -24,6 +24,10 @@ type Pantalla =
   | 'dashboard'
   | 'error'
 
+interface EstadoConfiguracion {
+  requiereConfiguracion: boolean
+}
+
 // ==========================================
 // ESTADO PRINCIPAL
 // ==========================================
@@ -36,6 +40,30 @@ const error = ref('')
 
 const cerrandoSesion = ref(false)
 
+const avisoLogin = ref('')
+
+const verificandoConfiguracion = ref(false)
+
+// ==========================================
+// CONSULTAR CONFIGURACIÓN INICIAL
+// ==========================================
+
+async function consultarConfiguracion(): Promise<boolean> {
+  const estado: EstadoConfiguracion =
+    await window.posAPI.requiereConfiguracionInicial()
+
+  if (
+    !estado ||
+    typeof estado.requiereConfiguracion !== 'boolean'
+  ) {
+    throw new Error(
+      'No se pudo determinar el estado de configuración inicial.'
+    )
+  }
+
+  return estado.requiereConfiguracion
+}
+
 // ==========================================
 // VERIFICAR CONFIGURACIÓN Y SESIÓN
 // ==========================================
@@ -43,20 +71,16 @@ const cerrandoSesion = ref(false)
 async function verificarEstado(): Promise<void> {
   pantalla.value = 'cargando'
   error.value = ''
+  avisoLogin.value = ''
 
   try {
-    const configuracion =
-      await window.posAPI.requiereConfiguracionInicial()
+    const requiereConfiguracion =
+      await consultarConfiguracion()
 
-    // IMPORTANTE:
-    // Según el comportamiento observado,
-    // el backend devuelve true cuando
-    // la configuración inicial ya existe.
-    //
-    // true  = Administrador ya registrado
-    // false = Falta crear Administrador
+    // true  = No existen usuarios registrados.
+    // false = La configuración inicial ya existe.
 
-    if (!configuracion) {
+    if (requiereConfiguracion) {
       usuario.value = null
       pantalla.value = 'configuracion'
       return
@@ -87,6 +111,77 @@ async function verificarEstado(): Promise<void> {
 }
 
 // ==========================================
+// ABRIR CONFIGURACIÓN DESDE EL LOGIN
+// ==========================================
+
+async function abrirConfiguracion(): Promise<void> {
+  if (
+    verificandoConfiguracion.value ||
+    pantalla.value !== 'login'
+  ) {
+    return
+  }
+
+  verificandoConfiguracion.value = true
+  avisoLogin.value = ''
+
+  try {
+    const requiereConfiguracion =
+      await consultarConfiguracion()
+
+    if (!requiereConfiguracion) {
+      avisoLogin.value =
+        'El sistema ya cuenta con usuarios registrados. ' +
+        'No es posible crear otro administrador inicial. ' +
+        'Si olvidaste tu contraseña, utiliza la opción de recuperación.'
+
+      return
+    }
+
+    usuario.value = null
+    pantalla.value = 'configuracion'
+
+  } catch (err) {
+    avisoLogin.value = err instanceof Error
+      ? err.message
+      : 'No se pudo verificar la configuración inicial.'
+
+  } finally {
+    verificandoConfiguracion.value = false
+  }
+}
+
+// ==========================================
+// VOLVER AL INICIO DE SESIÓN
+// ==========================================
+
+function volverLogin(): void {
+  if (pantalla.value !== 'configuracion') {
+    return
+  }
+
+  usuario.value = null
+  error.value = ''
+  avisoLogin.value = ''
+
+  pantalla.value = 'login'
+}
+
+// ==========================================
+// CONFIGURACIÓN COMPLETADA
+// ==========================================
+
+async function configuracionCompletada(): Promise<void> {
+  await verificarEstado()
+
+  if (pantalla.value === 'login') {
+    avisoLogin.value =
+      'Administrador creado correctamente. ' +
+      'Ya puedes iniciar sesión con tus nuevas credenciales.'
+  }
+}
+
+// ==========================================
 // ACTUALIZAR SESIÓN
 // ==========================================
 
@@ -109,6 +204,7 @@ async function cerrarSesion(): Promise<void> {
     await window.posAPI.cerrarSesion()
 
     usuario.value = null
+    avisoLogin.value = ''
 
     pantalla.value = 'login'
 
@@ -163,7 +259,8 @@ onMounted(() => {
 
   <SetupAdminView
     v-else-if="pantalla === 'configuracion'"
-    @configuracion-completada="verificarEstado"
+    @configuracion-completada="configuracionCompletada"
+    @volver-login="volverLogin"
   />
 
   <!-- =====================================
@@ -172,7 +269,10 @@ onMounted(() => {
 
   <LoginView
     v-else-if="pantalla === 'login'"
+    :aviso-configuracion="avisoLogin"
+    :verificando-configuracion="verificandoConfiguracion"
     @iniciar-sesion="verificarEstado"
+    @configurar-administrador="abrirConfiguracion"
   />
 
   <!-- =====================================

@@ -1,9 +1,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+
 import {
   Store,
   UserRound,
+  UserRoundPlus,
   LockKeyhole,
   Eye,
   EyeOff,
@@ -19,11 +21,27 @@ import PasswordDialog from '../components/PasswordDialog.vue'
 import type { UsuarioSesion } from '../types/session'
 
 // ==========================================
+// PROPIEDADES
+// ==========================================
+
+const props = withDefaults(
+  defineProps<{
+    avisoConfiguracion?: string
+    verificandoConfiguracion?: boolean
+  }>(),
+  {
+    avisoConfiguracion: '',
+    verificandoConfiguracion: false
+  }
+)
+
+// ==========================================
 // EVENTOS
 // ==========================================
 
 const emit = defineEmits<{
   iniciarSesion: [usuario: UsuarioSesion]
+  configurarAdministrador: []
 }>()
 
 // ==========================================
@@ -44,10 +62,15 @@ const aviso = ref('')
 // VALIDACIONES
 // ==========================================
 
+const ocupado = computed(() =>
+  procesando.value ||
+  props.verificandoConfiguracion
+)
+
 const formularioValido = computed(() =>
   username.value.trim().length > 0 &&
   password.value.length > 0 &&
-  !procesando.value
+  !ocupado.value
 )
 
 // ==========================================
@@ -71,15 +94,40 @@ async function iniciarSesion(): Promise<void> {
 
     // Envía al componente padre la sesión obtenida.
     emit('iniciarSesion', usuario as UsuarioSesion)
+
   } catch (err) {
     error.value = err instanceof Error
       ? err.message
       : 'No fue posible iniciar sesión.'
 
     password.value = ''
+
   } finally {
     procesando.value = false
   }
+}
+
+// ==========================================
+// CONFIGURACIÓN INICIAL
+// ==========================================
+
+function configurarAdministrador(): void {
+  if (
+    ocupado.value ||
+    mostrarRecuperacion.value
+  ) {
+    return
+  }
+
+  error.value = ''
+  aviso.value = ''
+  password.value = ''
+  mostrarPassword.value = false
+
+  // App.vue comprobará si existen usuarios
+  // antes de permitir el acceso a la configuración.
+
+  emit('configurarAdministrador')
 }
 
 // ==========================================
@@ -87,7 +135,7 @@ async function iniciarSesion(): Promise<void> {
 // ==========================================
 
 function abrirRecuperacion(): void {
-  if (procesando.value) return
+  if (ocupado.value) return
 
   error.value = ''
   aviso.value = ''
@@ -249,7 +297,7 @@ const caracteristicas = [
               placeholder="Ingresa tu usuario"
               autocomplete="username"
               maxlength="100"
-              :disabled="procesando"
+              :disabled="ocupado"
               required
             />
           </div>
@@ -264,7 +312,7 @@ const caracteristicas = [
             <button
               type="button"
               class="forgot-password"
-              :disabled="procesando"
+              :disabled="ocupado"
               @click="abrirRecuperacion"
             >
               <KeyRound :size="13" />
@@ -285,14 +333,14 @@ const caracteristicas = [
               "
               placeholder="Ingresa tu contraseña"
               autocomplete="current-password"
-              :disabled="procesando"
+              :disabled="ocupado"
               required
             />
 
             <button
               type="button"
               class="visibility-button"
-              :disabled="procesando"
+              :disabled="ocupado"
               :aria-label="
                 mostrarPassword
                   ? 'Ocultar contraseña'
@@ -332,7 +380,7 @@ const caracteristicas = [
             {{ aviso }}
           </p>
 
-          <!-- BOTÓN -->
+          <!-- BOTÓN DE INICIO DE SESIÓN -->
 
           <button
             type="submit"
@@ -359,6 +407,92 @@ const caracteristicas = [
           </button>
         </form>
 
+        <!-- ======================================
+             CONFIGURACIÓN INICIAL
+        ======================================= -->
+
+        <section
+          class="initial-setup"
+          aria-labelledby="initial-setup-title"
+        >
+          <div class="setup-divider">
+            <span>CONFIGURACIÓN INICIAL</span>
+          </div>
+
+          <div class="setup-card">
+            <div class="setup-card-header">
+              <div class="setup-icon">
+                <UserRoundPlus
+                  :size="21"
+                  :stroke-width="1.8"
+                />
+              </div>
+
+              <div class="setup-description">
+                <h3 id="initial-setup-title">
+                  ¿Necesitas configurar el sistema?
+                </h3>
+
+                <p>
+                  Si es una instalación nueva o todavía
+                  no existen usuarios registrados,
+                  configura la cuenta del primer
+                  administrador.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="setup-button"
+              :disabled="ocupado || mostrarRecuperacion"
+              :aria-busy="verificandoConfiguracion"
+              @click="configurarAdministrador"
+            >
+              <span>
+                {{
+                  verificandoConfiguracion
+                    ? 'Comprobando configuración...'
+                    : 'Configurar administrador'
+                }}
+              </span>
+
+              <span
+                v-if="verificandoConfiguracion"
+                class="setup-spinner"
+                aria-hidden="true"
+              />
+
+              <ArrowRight
+                v-else
+                :size="16"
+                :stroke-width="2"
+              />
+            </button>
+
+            <div class="setup-security">
+              <ShieldCheck :size="14" />
+
+              <span>
+                Disponible únicamente cuando no
+                existen usuarios registrados.
+              </span>
+            </div>
+          </div>
+
+          <p
+            v-if="avisoConfiguracion"
+            class="configuration-message"
+            role="status"
+          >
+            {{ avisoConfiguracion }}
+          </p>
+        </section>
+
+        <!-- ======================================
+             INFORMACIÓN DE SEGURIDAD
+        ======================================= -->
+
         <footer class="form-footer">
           <ShieldCheck :size="16" />
 
@@ -370,7 +504,7 @@ const caracteristicas = [
       </div>
 
       <div class="bottom-label">
-        Papelería POS · Gestión comercial
+        Papelería POS · Gestión comercial · v2.0
       </div>
     </section>
 
@@ -604,15 +738,18 @@ const caracteristicas = [
 
 .login-form-panel {
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
   min-height: 100vh;
-  padding: 40px;
+  padding: 32px 40px 22px;
 }
 
 .login-form-container {
   width: min(100%, 420px);
+  margin: auto 0;
 }
 
 .mobile-brand {
@@ -620,7 +757,7 @@ const caracteristicas = [
 }
 
 .form-heading {
-  margin-bottom: 34px;
+  margin-bottom: 26px;
 
   h2 {
     margin: 12px 0 9px;
@@ -643,7 +780,7 @@ const caracteristicas = [
   place-items: center;
   width: 55px;
   height: 55px;
-  margin-bottom: 25px;
+  margin-bottom: 20px;
   border: 1px solid #dce8f7;
   border-radius: 14px;
   background: #eaf2fd;
@@ -701,6 +838,11 @@ const caracteristicas = [
     &::placeholder {
       color: #a2afbf;
     }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
   }
 }
 
@@ -725,7 +867,7 @@ const caracteristicas = [
   cursor: pointer;
   white-space: nowrap;
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: #23568a;
     text-decoration: underline;
   }
@@ -748,9 +890,14 @@ const caracteristicas = [
   color: #8194aa;
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: #f0f5fa;
     color: #3972b3;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 }
 
@@ -801,6 +948,10 @@ const caracteristicas = [
   }
 }
 
+// ==========================================
+// MENSAJES DE AUTENTICACIÓN
+// ==========================================
+
 .error-message,
 .success-message {
   margin: 8px 0 0;
@@ -808,6 +959,7 @@ const caracteristicas = [
   border-radius: 9px;
   font-size: 12px;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .error-message {
@@ -822,12 +974,235 @@ const caracteristicas = [
   color: #277348;
 }
 
+// ==========================================
+// CONFIGURACIÓN INICIAL
+// ==========================================
+
+.initial-setup {
+  display: grid;
+  gap: 14px;
+  margin-top: 25px;
+}
+
+.setup-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  span {
+    flex-shrink: 0;
+    color: #899aaf;
+    font-size: 9px;
+    font-weight: 750;
+    letter-spacing: 1px;
+  }
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: #dfe7f1;
+  }
+}
+
+.setup-card {
+  position: relative;
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #dce6f3;
+  border-radius: 13px;
+  background: linear-gradient(
+    145deg,
+    #ffffff 0%,
+    #f2f7fd 100%
+  );
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: -65px;
+    right: -65px;
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background: rgba(67, 130, 201, 0.07);
+    filter: blur(25px);
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: #c3d7ed;
+    box-shadow: 0 5px 18px rgba(38, 91, 156, 0.05);
+  }
+}
+
+.setup-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.setup-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 41px;
+  height: 41px;
+  border: 1px solid #d8e6f8;
+  border-radius: 11px;
+  background: #e7f0fc;
+  color: #3477b7;
+}
+
+.setup-description {
+  flex: 1;
+  min-width: 0;
+
+  h3 {
+    margin: 0 0 6px;
+    color: #294766;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.5;
+  }
+
+  p {
+    margin: 0;
+    color: #788ba2;
+    font-size: 11px;
+    line-height: 1.7;
+  }
+}
+
+.setup-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 14px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #c8daef;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #2c68a6;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 20%,
+      rgba(81, 143, 215, 0.09) 50%,
+      transparent 80%
+    );
+    transform: translateX(-100%);
+    transition: transform 0.65s ease;
+    pointer-events: none;
+  }
+
+  svg {
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+  }
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: #8cb4df;
+    background: #f5f9ff;
+    box-shadow: 0 5px 14px rgba(38, 91, 156, 0.08);
+
+    &::before {
+      transform: translateX(100%);
+    }
+
+    svg {
+      transform: translateX(3px);
+    }
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(52, 119, 183, 0.25);
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.setup-spinner {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  border: 2px solid #d8e6f8;
+  border-top-color: #3477b7;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.setup-security {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: #8192a7;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+    color: #6392bd;
+  }
+
+  span {
+    font-size: 10px;
+    line-height: 1.6;
+  }
+}
+
+.configuration-message {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #d4e3f5;
+  border-radius: 9px;
+  background: #edf4fd;
+  color: #345d8b;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+// ==========================================
+// INFORMACIÓN DE SEGURIDAD
+// ==========================================
+
 .form-footer {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  margin-top: 30px;
-  padding: 18px;
+  margin-top: 20px;
+  padding: 13px 15px;
   border: 1px solid #e8edf4;
   border-radius: 10px;
   background: #fff;
@@ -847,10 +1222,11 @@ const caracteristicas = [
 }
 
 .bottom-label {
-  position: absolute;
-  bottom: 26px;
+  flex-shrink: 0;
+  margin-top: 24px;
   color: #9daabd;
   font-size: 10px;
+  text-align: center;
 }
 
 // ==========================================
@@ -884,20 +1260,45 @@ const caracteristicas = [
 
   .login-form-panel {
     min-height: 100vh;
-    padding: 35px 25px;
+    padding: 35px 25px 20px;
   }
 
   .mobile-brand {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 38px;
+    margin-bottom: 30px;
     color: #2e6eae;
     font-size: 15px;
   }
 
   .bottom-label {
-    bottom: 18px;
+    margin-top: 20px;
+  }
+}
+
+@media (max-height: 800px) {
+  .login-form-panel {
+    padding-top: 24px;
+    padding-bottom: 18px;
+  }
+
+  .form-heading {
+    margin-bottom: 20px;
+  }
+
+  .welcome-icon {
+    width: 46px;
+    height: 46px;
+    margin-bottom: 14px;
+  }
+
+  .initial-setup {
+    margin-top: 20px;
+  }
+
+  .form-footer {
+    margin-top: 16px;
   }
 }
 
