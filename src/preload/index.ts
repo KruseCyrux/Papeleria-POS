@@ -1,4 +1,3 @@
-
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
@@ -328,7 +327,7 @@ const posAPI = {
     ipcRenderer.invoke('sales:catalog'),
 
   // ========================================
-  // ETAPA 30 — VENTA CON CLIENTE OPCIONAL
+  // VENTA CON CLIENTE PERSONALIZADO OPCIONAL
   // ========================================
 
   confirmarVenta: (datos: {
@@ -483,7 +482,7 @@ const posAPI = {
     ),
 
   // ========================================
-  // TICKETS Y COMPROBANTES
+  // TICKETS Y COMPROBANTES DE VENTA
   // ========================================
 
   listarVentasParaTicket: () =>
@@ -495,51 +494,6 @@ const posAPI = {
     ipcRenderer.invoke(
       'tickets:get',
       ventaId
-    ),
-
-  // ========================================
-  // FACTURAS SIMPLES — ETAPA 31
-  // ========================================
-
-  listarVentasFacturables: () =>
-    ipcRenderer.invoke(
-      'simple-invoices:available-sales'
-    ),
-
-  listarFacturasSimples: () =>
-    ipcRenderer.invoke(
-      'simple-invoices:list'
-    ),
-
-  obtenerFacturaSimple: (
-    facturaId: number
-  ) =>
-    ipcRenderer.invoke(
-      'simple-invoices:get',
-      facturaId
-    ),
-
-  emitirFacturaSimple: (datos: {
-    ventaId: number
-    emisor: {
-      nombre: string
-      rfc: string
-      direccion: string
-      telefono: string
-    }
-  }) =>
-    ipcRenderer.invoke(
-      'simple-invoices:issue',
-      datos
-    ),
-
-  anularFacturaSimple: (datos: {
-    facturaId: number
-    motivo: string
-  }) =>
-    ipcRenderer.invoke(
-      'simple-invoices:void',
-      datos
     ),
 
   // ========================================

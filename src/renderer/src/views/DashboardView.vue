@@ -15,7 +15,6 @@ import TicketsView from './TicketsView.vue'
 import ReportesView from './ReportesView.vue'
 import AuditoriaView from './AuditoriaView.vue'
 import ClientesView from './ClientesView.vue'
-import FacturasSimplesView from './FacturasSimplesView.vue'
 
 import {
   LayoutDashboard,
@@ -39,8 +38,7 @@ import {
   ShieldCheck,
   RotateCcw,
   ReceiptText,
-  ContactRound,
-  FileText
+  ContactRound
 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -68,7 +66,6 @@ type Modulo =
   | 'tickets'
   | 'auditoria'
   | 'clientes'
-  | 'facturas-simples'
 
 interface ModuloNavegacion {
   id: Modulo
@@ -203,12 +200,6 @@ const modulos: ModuloNavegacion[] = [
   id: 'clientes',
   titulo: 'Clientes',
   icono: ContactRound,
-  grupo: 'OPERACIONES'
-},
-{
-  id: 'facturas-simples',
-  titulo: 'Facturas simples',
-  icono: FileText,
   grupo: 'OPERACIONES'
 },
 ]
@@ -609,10 +600,6 @@ const hoy = new Intl.DateTimeFormat('es-MX', {
         <ClientesView
           v-else-if="moduloActual === 'clientes'"
           :es-administrador="esAdministrador"
-        />
-
-        <FacturasSimplesView
-          v-else-if="moduloActual === 'facturas-simples'"
         />
 
         <template v-else>

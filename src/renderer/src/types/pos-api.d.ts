@@ -1,4 +1,3 @@
-
 import type { ElectronAPI } from '@electron-toolkit/preload'
 
 import type {
@@ -83,20 +82,12 @@ import type {
 } from './caja-control'
 
 // ==========================================
-// VERSIÓN 2.0 — CLIENTES
+// VERSIÓN 2.0 — CLIENTES PERSONALIZADOS
 // ==========================================
 
 import type {
   ClientesAPI
 } from './clientes'
-
-// ==========================================
-// ETAPA 31 — FACTURAS SIMPLES
-// ==========================================
-
-import type {
-  FacturasSimplesAPI
-} from './facturas-simples'
 
 // ==========================================
 // TIPOS GENERALES
@@ -445,7 +436,7 @@ interface PosAPI {
   >
 
   // ========================================
-  // CLIENTES — VERSIÓN 2.0
+  // CLIENTES PERSONALIZADOS — VERSIÓN 2.0
   // ========================================
 
   listarClientes: ClientesAPI['listarClientes']
@@ -455,25 +446,6 @@ interface PosAPI {
   guardarCliente: ClientesAPI['guardarCliente']
 
   cambiarEstadoCliente: ClientesAPI['cambiarEstadoCliente']
-
-  // ========================================
-  // FACTURAS SIMPLES — ETAPA 31
-  // ========================================
-
-  listarVentasFacturables:
-    FacturasSimplesAPI['listarVentasFacturables']
-
-  listarFacturasSimples:
-    FacturasSimplesAPI['listarFacturasSimples']
-
-  obtenerFacturaSimple:
-    FacturasSimplesAPI['obtenerFacturaSimple']
-
-  emitirFacturaSimple:
-    FacturasSimplesAPI['emitirFacturaSimple']
-
-  anularFacturaSimple:
-    FacturasSimplesAPI['anularFacturaSimple']
 }
 
 // ==========================================

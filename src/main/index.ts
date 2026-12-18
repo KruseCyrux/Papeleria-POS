@@ -1,4 +1,3 @@
-
 import {
   app,
   shell,
@@ -97,14 +96,6 @@ import {
 import {
   registrarIpcClientes
 } from './modules/clientes/clientes.service'
-
-// ==========================================
-// ETAPA 31 — FACTURAS SIMPLES
-// ==========================================
-
-import {
-  registrarIpcFacturasSimples
-} from './modules/facturas-simples/facturas-simples.service'
 
 // ==========================================
 // REGISTRAR CANALES IPC
@@ -229,16 +220,10 @@ function registerIpcHandlers(): void {
   registrarIpcRespaldos()
 
   // ========================================
-  // CLIENTES — VERSIÓN 2.0
+  // CLIENTES PERSONALIZADOS — VERSIÓN 2.0
   // ========================================
 
   registrarIpcClientes()
-
-  // ========================================
-  // FACTURAS SIMPLES — ETAPA 31
-  // ========================================
-
-  registrarIpcFacturasSimples()
 }
 
 // ==========================================
