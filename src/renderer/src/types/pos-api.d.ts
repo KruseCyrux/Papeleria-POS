@@ -177,7 +177,9 @@ interface PosAPI {
   // CONFIGURACIÓN INICIAL
   // ========================================
 
-  requiereConfiguracionInicial(): Promise<boolean>
+  requiereConfiguracionInicial: () => Promise<{
+  requiereConfiguracion: boolean
+  }>
 
   crearPrimerAdministrador(datos: {
     nombre: string
